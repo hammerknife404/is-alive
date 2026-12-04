@@ -959,6 +959,8 @@ mod tests {
             web: None,
             multicast: None,
             dnssd: None,
+            cert: None,
+            titled: false,
             imported: None,
         }
     }
