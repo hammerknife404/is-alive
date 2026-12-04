@@ -261,7 +261,9 @@ struct Faces<'a> {
 
 impl Fonts {
     fn new() -> Self {
-        let defs = eframe::egui::FontDefinitions::default();
+        // The app's, not egui's default: the shipped build has no
+        // `default_fonts` (they're built in gzipped, see fonts.rs).
+        let defs = crate::fonts::definitions();
         let names = [
             "Ubuntu-Light",
             "Hack",

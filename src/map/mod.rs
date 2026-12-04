@@ -3730,11 +3730,10 @@ fn limit(b: B, input: &Input) -> Map {
 /// next finding", "(previous finding)") would point at another once
 /// sorted: the reference becomes the start of the finding it meant.
 fn sort_findings(mut findings: Vec<Finding>) -> Vec<Finding> {
-    static NEAR: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(
+    static NEAR: std::sync::LazyLock<crate::re::Regex> = std::sync::LazyLock::new(|| {
+        crate::re::new(
             r"(?i)\b(?:the\s+)?(next|previous|following|preceding)\s+finding\b|\b(?:the\s+)?finding\s+(above|below)\b",
         )
-        .unwrap()
     });
     let heads: Vec<String> = findings
         .iter()
@@ -3752,7 +3751,7 @@ fn sort_findings(mut findings: Vec<Finding>) -> Vec<Finding> {
     let n = findings.len();
     for (i, f) in findings.iter_mut().enumerate() {
         f.text = NEAR
-            .replace_all(&f.text, |c: &regex::Captures| {
+            .replace_all(&f.text, |c: &crate::re::Captures| {
                 let word = c.get(1).or(c.get(2)).map_or("", |m| m.as_str());
                 let to = match word.to_ascii_lowercase().as_str() {
                     "next" | "following" | "below" => i.checked_add(1).filter(|&j| j < n),

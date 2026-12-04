@@ -74,18 +74,15 @@ pub fn short_hash(bytes: &[u8]) -> String {
 /// Each with a count, for a warning before saving; empty when none.
 pub fn note_risks(text: &str) -> Vec<String> {
     use std::sync::LazyLock;
-    static MAC: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(
+    static MAC: LazyLock<crate::re::Regex> = LazyLock::new(|| {
+        crate::re::new(
             r"(?i)\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b|\b[0-9a-f]{2}(?:-[0-9a-f]{2}){5}\b|\b[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}\b",
         )
-        .unwrap()
     });
-    static LOGON: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"\b[A-Za-z][A-Za-z0-9-]{1,14}\\[A-Za-z0-9._$-]{1,64}").unwrap()
-    });
-    static XML: LazyLock<regex::Regex> = LazyLock::new(|| {
-        regex::Regex::new(r"(?i)<nmaprun\b|<\?xml\b|<host\b[^>]*>|<address\s+addr=").unwrap()
-    });
+    static LOGON: LazyLock<crate::re::Regex> =
+        LazyLock::new(|| crate::re::new(r"\b[A-Za-z][A-Za-z0-9-]{1,14}\\[A-Za-z0-9._$-]{1,64}"));
+    static XML: LazyLock<crate::re::Regex> =
+        LazyLock::new(|| crate::re::new(r"(?i)<nmaprun\b|<\?xml\b|<host\b[^>]*>|<address\s+addr="));
     let mut out = Vec::new();
     let macs = MAC.find_iter(text).count();
     if macs > 0 {

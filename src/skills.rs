@@ -301,11 +301,10 @@ mod tests {
     /// date or a number, not counted.
     #[test]
     fn the_bundled_skills_carry_no_full_macs() {
-        let run = regex::Regex::new(r"[0-9A-Fa-f:.\-]+").unwrap();
-        let shape = regex::Regex::new(
+        let run = crate::re::new(r"[0-9A-Fa-f:.\-]+");
+        let shape = crate::re::new(
             r"^(?:(?:[0-9A-Fa-f]{2}[:\-]){5}[0-9A-Fa-f]{2}|[0-9A-Fa-f]{4}[.\-][0-9A-Fa-f]{4}[.\-][0-9A-Fa-f]{4}|[0-9A-Fa-f]{12})$",
-        )
-        .unwrap();
+        );
         let mut full = Vec::new();
         for (path, data) in FILES {
             let Ok(text) = std::str::from_utf8(data) else {

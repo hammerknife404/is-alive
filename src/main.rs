@@ -27,6 +27,7 @@ mod net;
 mod perf;
 mod photos;
 mod power;
+mod re;
 mod redact;
 mod report;
 mod results_ui;
