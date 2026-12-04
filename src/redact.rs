@@ -9,7 +9,7 @@
 //! personal and payment identifiers) are for text the app copies out of a
 //! firewall config, such as rule comments, before it goes in a bundle.
 
-use regex::Regex;
+use crate::re::Regex;
 use std::ops::Range;
 use std::sync::LazyLock;
 
@@ -85,25 +85,47 @@ struct Rule {
 fn rule(kind: Kind, group: usize, re: &str) -> Rule {
     Rule {
         kind,
-        re: Regex::new(re).expect("valid pattern"),
+        re: crate::re::new(re),
         group,
     }
 }
 
 /// From a diagnosis label to the end of its line.
 static DX_LINE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?im)\b(?:dx|diagnos[a-z]*|icd(?:-?10)?(?:\s+codes?)?)\b[^\n]*")
-        .expect("valid pattern")
+    crate::re::new(r"(?im)\b(?:dx|diagnos[a-z]*|icd(?:-?10)?(?:\s+codes?)?)\b[^\n]*")
 });
 /// An ICD-10-CM code: letter, two characters, optional decimal part.
-static ICD10: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"\b[A-TV-Z][0-9][0-9AB](?:\.[0-9A-TV-Z]{1,4})?\b").expect("valid pattern")
-});
+static ICD10: LazyLock<Regex> =
+    LazyLock::new(|| crate::re::new(r"\b[A-TV-Z][0-9][0-9AB](?:\.[0-9A-TV-Z]{1,4})?\b"));
 
-/// What `sanitize` leaves behind; never redacted again. Notes saved before
-/// the key was added hold the plain `[REDACTED: …]` form.
-static MARKER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\[(?:🔑 )?REDACTED: [^\]\n]*\]").expect("valid pattern"));
+/// What `sanitize` leaves behind, `[🔑 REDACTED: …]` on one line; never
+/// redacted again. Notes saved before the key was added hold the plain
+/// `[REDACTED: …]` form. Found by hand, not by a pattern: Notes looks for
+/// these every frame, through notes that hold megabytes of photos, and
+/// regex-lite has no fast search for the `[` they start with.
+fn marker_spans(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(at) = text[from..].find('[').map(|i| from + i) {
+        let rest = &text[at + 1..];
+        let body = rest
+            .strip_prefix("🔑 REDACTED: ")
+            .or_else(|| rest.strip_prefix("REDACTED: "));
+        // The marker ends at the first `]`, and never past the line.
+        let end = body.and_then(|b| {
+            let stop = b.find([']', '\n'])?;
+            (b.as_bytes()[stop] == b']').then(|| text.len() - b.len() + stop + 1)
+        });
+        match end {
+            Some(end) => {
+                out.push(at..end);
+                from = end;
+            }
+            None => from = at + 1,
+        }
+    }
+    out
+}
 
 static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     // A value: quoted, or a run of non-space characters.
@@ -196,10 +218,9 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
 
 /// Words that mean a password follows, however it's phrased.
 static PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
+    crate::re::new(
         r"(?i)\b(?:wi-?fi[ -]?(?:key|pass(?:word)?)|wpa2?[ -]?key|pre-?shared[ -]?key|pass(?:word|wd|phrase|code)?|pwd|pw|psk)\b",
     )
-    .expect("valid pattern")
 });
 
 /// Between "password" and its value: "her password **was** hunter2".
@@ -510,7 +531,7 @@ fn random_looking(s: &str) -> bool {
 
 /// Where earlier redactions left their markers.
 pub fn markers(text: &str) -> Vec<Range<usize>> {
-    MARKER.find_iter(text).map(|m| m.range()).collect()
+    marker_spans(text)
 }
 
 /// Worth redacting from notes when a loaded backup or export holds it as a
@@ -642,8 +663,22 @@ pub fn pick(text: &str, sel: Range<usize>, hits: &[Hit]) -> Option<Pick> {
 }
 
 /// Everything the pattern rules would redact, in order, without overlaps.
+/// The rules read the text between photos, one stretch at a time: a photo
+/// line (`![Photo](data:…)`, which the app writes) is most of a note's bytes
+/// and never a credential, and reading it made Copy or Save of a note with
+/// photos take seconds.
 pub fn find(text: &str) -> Vec<Hit> {
-    photo_safe_hits(text, detect(text))
+    let mut hits = Vec::new();
+    let mut at = 0;
+    let end = text.len()..text.len();
+    for photo in photo_lines(text).into_iter().chain([end]) {
+        hits.extend(detect(&text[at..photo.start]).into_iter().map(|h| Hit {
+            span: h.span.start + at..h.span.end + at,
+            kind: h.kind,
+        }));
+        at = photo.end;
+    }
+    photo_safe_hits(text, hits)
 }
 
 /// What the technician asked for: hand picks and the loaded
@@ -651,7 +686,7 @@ pub fn find(text: &str) -> Vec<Hit> {
 pub fn find_with(text: &str, ov: &Overrides) -> Vec<Hit> {
     let allowed = |span: &Range<usize>| ov.allow.iter().any(|a| a == text[span.clone()].trim());
     let mut hits: Vec<Hit> = Vec::new();
-    let done: Vec<Range<usize>> = MARKER.find_iter(text).map(|m| m.range()).collect();
+    let done: Vec<Range<usize>> = marker_spans(text);
     let fresh = |span: &Range<usize>| {
         !done
             .iter()
@@ -693,7 +728,7 @@ pub fn find_with(text: &str, ov: &Overrides) -> Vec<Hit> {
 }
 
 fn detect(text: &str) -> Vec<Hit> {
-    let done: Vec<Range<usize>> = MARKER.find_iter(text).map(|m| m.range()).collect();
+    let done: Vec<Range<usize>> = marker_spans(text);
     let fresh = |r: &Range<usize>| !done.iter().any(|d| r.start < d.end && d.start < r.end);
     let mut hits: Vec<Hit> = password_values(text)
         .into_iter()
@@ -812,16 +847,32 @@ pub fn kinds(hits: &[Hit]) -> String {
     parts.join(", ")
 }
 
-fn photo_safe_hits(text: &str, mut hits: Vec<Hit>) -> Vec<Hit> {
-    // Encoded photo pixels are binary content, not text credentials.
+/// Each photo line: the whole `![Photo](data:…)`, without the spaces around it.
+fn photo_lines(text: &str) -> Vec<Range<usize>> {
+    let mut out = Vec::new();
     let mut offset = 0;
     for line in text.split_inclusive('\n') {
         if crate::photos::payload(line.trim()).is_some() {
-            let start = offset + line.find("base64,").unwrap() + 7;
-            let end = offset + line.trim_end().len() - 1;
-            hits.retain(|h| h.span.end <= start || h.span.start >= end);
+            let start = offset + line.len() - line.trim_start().len();
+            out.push(start..offset + line.trim_end().len());
         }
         offset += line.len();
+    }
+    out
+}
+
+/// Where each photo's encoded pixels are: from after `base64,` to its `)`.
+fn photo_payloads(text: &str) -> Vec<Range<usize>> {
+    photo_lines(text)
+        .into_iter()
+        .map(|l| l.start + text[l.clone()].find("base64,").unwrap_or(0) + 7..l.end - 1)
+        .collect()
+}
+
+fn photo_safe_hits(text: &str, mut hits: Vec<Hit>) -> Vec<Hit> {
+    // Encoded photo pixels are binary content, not text credentials.
+    for p in photo_payloads(text) {
+        hits.retain(|h| h.span.end <= p.start || h.span.start >= p.end);
     }
     merge(hits)
 }
@@ -1149,6 +1200,47 @@ give it a password when prompt comes up. Import it the same - Enter password you
         assert_eq!(sanitize_with(&clean, &ov).0, clean);
         assert!(secret_value("Bobcat2019") && !secret_value("public") && !secret_value("1"));
         assert!(!secret_value("1234") && secret_value("843921") && !secret_value("$6$salt$hash"));
+    }
+
+    /// The hand-written marker search finds what the pattern it replaced
+    /// did, `\[(?:🔑 )?REDACTED: [^\]\n]*\]`, edge cases included.
+    #[test]
+    fn markers_are_found_as_the_pattern_found_them() {
+        let pattern = crate::re::new(r"\[(?:🔑 )?REDACTED: [^\]\n]*\]");
+        for t in [
+            "",
+            "[REDACTED: ]",
+            "[[REDACTED: x]]",
+            "[REDACTED: cut\noff] then [REDACTED: ok]",
+            "[REDACTED: never closed",
+            "[🔑 REDACTED: by hand][REDACTED: two]",
+            "[🔑REDACTED: no space] [🔑 REDACTED: é ü \u{65E5}\u{672C}]",
+            "[redacted: lower] [REDACTED:no space] []",
+        ] {
+            let want: Vec<_> = pattern.find_iter(t).map(|m| m.range()).collect();
+            assert_eq!(markers(t), want, "{t:?}");
+        }
+    }
+
+    /// The rules skip a photo's pixels, but still find what's around it:
+    /// on the line before, on the line after, and between two photos.
+    #[test]
+    fn secrets_around_photos_are_found_and_photos_kept() {
+        let photo = format!(
+            "![Photo](data:image/jpeg;base64,{})",
+            "QUJD+/9a".repeat(500)
+        );
+        let t = format!(
+            "password: hunter22!\n{photo}\nbob@example.com\n{photo}\n{photo}\napi key = Xk29fjQ7"
+        );
+        let (out, hits) = sanitize(&t);
+        assert_eq!(hits.len(), 3, "{hits:?}");
+        assert!(!out.contains("hunter22!") && !out.contains("bob@") && !out.contains("Xk29fjQ7"));
+        assert_eq!(
+            out.matches(photo.as_str()).count(),
+            3,
+            "every photo left whole"
+        );
     }
 
     #[test]

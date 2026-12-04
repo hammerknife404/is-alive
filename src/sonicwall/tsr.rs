@@ -8,7 +8,7 @@
 //! section is read field by field, so nothing else in it is copied.
 
 use super::{Report, WRI, clean_comment, mac, obj, s};
-use regex::Regex;
+use crate::re::Regex;
 use serde_json::{Map, Value, json};
 use std::cell::Cell;
 use std::sync::LazyLock;
@@ -208,8 +208,7 @@ fn zones(t: &str) -> Vec<Value> {
 }
 
 /// `-------Name-------`, the head of each object and group.
-static BANNER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^-{5,}(.+?)-{5,}\s*$").expect("valid pattern"));
+static BANNER: LazyLock<Regex> = LazyLock::new(|| crate::re::new(r"^-{5,}(.+?)-{5,}\s*$"));
 
 /// (address objects, FQDN objects, groups → members).
 fn addresses(t: &str) -> (Vec<Value>, Vec<Value>, Map<String, Value>) {
@@ -281,15 +280,13 @@ fn addresses(t: &str) -> (Vec<Value>, Vec<Value>, Map<String, Value>) {
 
 /// "Rule 12 LAN -> WAN Allow Service Any -> HTTPS (Enabled)".
 static RULE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
+    crate::re::new(
         r"^Rule (\d+) (.+?) -> (.+?) (Allow|Deny|Discard) Service (.+?) -> (.+) \((Enabled|Disabled)\)\s*$",
     )
-    .expect("valid pattern")
 });
 /// "       IP: Any -> All X0 Management IP  Iface: …".
-static RULE_IP: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^\s*IP: (.+?) -> (.+?)(?:\s{2,}Iface:.*)?\s*$").expect("valid pattern")
-});
+static RULE_IP: LazyLock<Regex> =
+    LazyLock::new(|| crate::re::new(r"^\s*IP: (.+?) -> (.+?)(?:\s{2,}Iface:.*)?\s*$"));
 
 fn access_rules(t: &str, withheld: &Cell<usize>) -> Vec<Value> {
     let mut out: Vec<Map<String, Value>> = Vec::new();

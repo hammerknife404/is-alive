@@ -120,31 +120,76 @@ struct FindBar {
 const FIND_MAX: usize = 5_000;
 
 /// Where `query` is in `text` (byte ranges), case-blind unless `case`.
+/// Case-blind compares each character's lower case, one for one, as a
+/// case-insensitive regex did: É finds é, Σ finds ς. Matches don't overlap.
 fn find_all(text: &str, query: &str, case: bool) -> Vec<Range<usize>> {
     if query.is_empty() {
         return Vec::new();
     }
-    // Built once per search, not on each of the two or three calls a frame
-    // makes (the bar's count, its steps, the editor's tint).
-    thread_local! {
-        static BUILT: RefCell<Option<(String, bool, regex::Regex)>> = const { RefCell::new(None) };
+    if case {
+        return text
+            .match_indices(query)
+            .take(FIND_MAX)
+            .map(|(i, m)| i..i + m.len())
+            .collect();
     }
-    BUILT.with(|b| {
-        let mut b = b.borrow_mut();
-        if !matches!(&*b, Some((q, c, _)) if q == query && *c == case) {
-            *b = regex::RegexBuilder::new(&regex::escape(query))
-                .case_insensitive(!case)
-                .build()
-                .ok()
-                .map(|re| (query.to_string(), case, re));
+    let want: Vec<char> = query.chars().map(fold_case).collect();
+    let mut out = Vec::new();
+    let mut from = 0;
+    while out.len() < FIND_MAX {
+        let Some(at) = next_start(text, from, want[0]) else {
+            break;
+        };
+        match match_at(text, at, &want) {
+            Some(end) => {
+                out.push(at..end);
+                from = end;
+            }
+            None => from = at + text[at..].chars().next().map_or(1, char::len_utf8),
         }
-        b.as_ref().map_or_else(Vec::new, |(_, _, re)| {
-            re.find_iter(text)
-                .take(FIND_MAX)
-                .map(|m| m.range())
-                .collect()
-        })
-    })
+    }
+    out
+}
+
+/// A character's lower case when that's one character (ς and σ are one
+/// letter), else the character itself.
+fn fold_case(c: char) -> char {
+    let mut lower = c.to_lowercase();
+    match (lower.next(), lower.next()) {
+        (Some('ς'), None) => 'σ',
+        (Some(one), None) => one,
+        _ => c,
+    }
+}
+
+/// Where a match could start from `from` on: a character that folds to
+/// `first`. An ASCII one is looked for byte by byte, which notes holding
+/// megabytes of photos need: this runs a few times a frame while searching.
+fn next_start(text: &str, from: usize, first: char) -> Option<usize> {
+    if first.is_ascii() {
+        let (lower, upper) = (first as u8, first.to_ascii_uppercase() as u8);
+        text.as_bytes()[from..]
+            .iter()
+            .position(|&b| b == lower || b == upper)
+            .map(|i| from + i)
+    } else {
+        text[from..]
+            .char_indices()
+            .find(|&(_, c)| fold_case(c) == first)
+            .map(|(i, _)| from + i)
+    }
+}
+
+/// Where a case-blind match of `want` starting at `at` ends, if it does.
+fn match_at(text: &str, at: usize, want: &[char]) -> Option<usize> {
+    let mut chars = text[at..].char_indices();
+    for &w in want {
+        let (_, c) = chars.next()?;
+        if fold_case(c) != w {
+            return None;
+        }
+    }
+    Some(chars.next().map_or(text.len(), |(i, _)| at + i))
 }
 
 /// Tint `found` in a laid-out job (the selected one, `current`, stronger),
@@ -2852,10 +2897,23 @@ mod tests {
         assert_eq!(find_all(t, "a.b", false).len(), 1);
         assert!(find_all(t, "", false).is_empty());
         assert_eq!(find_all("Ünïcode ünïcode", "ÜNÏ", false).len(), 2);
-        // The search kept between calls follows the query and its case.
-        assert_eq!(find_all(t, "switch", false).len(), 2);
-        assert_eq!(find_all(t, "switch", true).len(), 1);
         assert_eq!(find_all(t, "sw-0", false).len(), 2);
+        // Byte ranges, past multi-byte characters; an accented capital and
+        // the Greek final sigma fold like a case-insensitive regex did.
+        let u = "Café CAFÉ café";
+        assert_eq!(find_all(u, "café", false), vec![0..5, 6..11, 12..17]);
+        assert_eq!(find_all("ΟΔΟΣ οδος", "οδοσ", false).len(), 2);
+        // Matches don't overlap, and a search starting in a character's
+        // middle can't happen: "aa" in "aaa" is found once.
+        assert_eq!(find_all("aaa", "aa", false), vec![0..2]);
+        assert_eq!(
+            find_all(
+                "\u{65E5}\u{672C}\u{65E5}\u{672C}",
+                "\u{672C}\u{65E5}",
+                false
+            ),
+            vec![3..9]
+        );
     }
 
     /// The Handoff's check reads the words: photos stay markers, not

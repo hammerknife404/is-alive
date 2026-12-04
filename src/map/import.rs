@@ -235,13 +235,12 @@ fn mac_in(t: &str) -> Option<Mac> {
 /// that is a maybe or about another unit ("Candidate …", "HA peer", "Old
 /// MAC before RMA").
 fn own_mac(sub: &str, lines: &[&str]) -> Option<Mac> {
-    use regex::Regex;
+    use crate::re::Regex;
     use std::sync::LazyLock;
     static LEAD: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
+        crate::re::new(
             r"(?i)^(?:(?:lan|wan|mgmt|management|wired|wireless|wi-?fi)\s+)?mac(?:[\s-]*addr(?:ess)?)?(?:\s*\([^)]{0,20}\))?\s*[:=]?\s*",
         )
-        .unwrap()
     });
     let plain = |t: &str| {
         let low = t.to_lowercase();
@@ -282,32 +281,31 @@ struct EdgeRead {
 /// or a date ("3/4/25") isn't one: a short prefix (x, ix, em, po…) counts
 /// only joined to its number.
 fn port_in(text: &str) -> Option<String> {
-    use regex::Regex;
+    use crate::re::Regex;
     use std::sync::LazyLock;
     static PORT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\b(?:port|p)\s*#?\s*(\d{1,3}(?:/\d{1,3}){0,2})\b(\s*[-–]\s*\d)?").unwrap()
+        crate::re::new(r"(?i)\b(?:port|p)\s*#?\s*(\d{1,3}(?:/\d{1,3}){0,2})\b(\s*[-–]\s*\d)?")
     });
     // Long names may have a space before the number; short ones may not.
     static IFACE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
+        crate::re::new(
             r"(?i)\b(?:(?:gigabitethernet|tengigabitethernet|fastethernet|ethernet|port-channel|ether|eth|sfp\+?|lan|wan|mgmt)\s?-?|(?:gi|ge|fa|te|xe|et|x|po|igb|em|ix)-?)\d{1,3}(?:/\d{1,3}){0,2}(?:\.\d{1,4})?(\s*[-–]\s*\d+)?(?:\b|$)",
         )
-        .unwrap()
     });
     // A stack/slot/port alone or in a label: "1/1/1", "1/0/24", an ICX's
     // "1/3/1". A date ("3/4/25": a slot past 2 and a year) isn't one.
     static SLOT: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?:^|\s)((\d{1,2})/(\d{1,2})/(\d{1,3}))(?:\s|$)").unwrap());
+        LazyLock::new(|| crate::re::new(r"(?:^|\s)((\d{1,2})/(\d{1,2})/(\d{1,3}))(?:\s|$)"));
     // The whole label is the port: "24", "A1", an HPE stack's "1/24".
     static ALONE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)^(?:\d{1,3}(?:/\d{1,2})?|[a-z]\d{1,2})$").unwrap());
+        LazyLock::new(|| crate::re::new(r"(?i)^(?:\d{1,3}(?:/\d{1,2})?|[a-z]\d{1,2})$"));
     // A speed: "10/100", "100/1000".
     static SPEED: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^(?:10|100|1000)/(?:100|1000)(?:/1000)?$").unwrap());
+        LazyLock::new(|| crate::re::new(r"^(?:10|100|1000)/(?:100|1000)(?:/1000)?$"));
     // A speed or size right after it: "LAN 100 Mbps" is a link speed;
     // "X1 GbE" names the port's kind, not a size.
     static UNIT: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)^\s*(?:[kmg]bps|[kmg]b/s|[kmg]bit|mb|gb|mhz|ghz|%)(?:\b|$)").unwrap()
+        crate::re::new(r"(?i)^\s*(?:[kmg]bps|[kmg]b/s|[kmg]bit|mb|gb|mhz|ghz|%)(?:\b|$)")
     });
     let t = text.trim();
     if let Some(c) = PORT.captures(t) {
@@ -364,11 +362,10 @@ fn read_edge(e: &Value, from_root: bool) -> EdgeRead {
     // 24", "Gi1/0/1 - 24", "VLAN 10 - 20"), not two ends; unless what's
     // before the dash is one named port alone: "X2 - 24" is X2, then the
     // card's Port 24.
-    static RANGE: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r"\d\s+[-–—]\s+\d").unwrap());
-    static NAMED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"^\s*[A-Za-z]{1,3}\d{1,3}\s+[-–—]\s+\d").unwrap()
-    });
+    static RANGE: std::sync::LazyLock<crate::re::Regex> =
+        std::sync::LazyLock::new(|| crate::re::new(r"\d\s+[-–—]\s+\d"));
+    static NAMED: std::sync::LazyLock<crate::re::Regex> =
+        std::sync::LazyLock::new(|| crate::re::new(r"^\s*[A-Za-z]{1,3}\d{1,3}\s+[-–—]\s+\d"));
     let seps: &[&str] = if RANGE.is_match(label) && !NAMED.is_match(label) {
         &["→", "<->", "->", "↔", " to "]
     } else {
@@ -1182,11 +1179,10 @@ fn is_count(f: &str) -> bool {
 /// `written_maker`), and it isn't a VLAN, a band, a speed, an OS or a "key: value"
 /// ("VLAN-20", "5GHz", "1Gbps", "Win11", "Front desk").
 fn vendor_like(f: &str) -> bool {
-    static NOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(
+    static NOT: std::sync::LazyLock<crate::re::Regex> = std::sync::LazyLock::new(|| {
+        crate::re::new(
             r"(?i)\b(?:vlan|ssid|port|ghz|mhz|[kmg]bps|dbm|win\d*|windows|macos|ios|ipados|android|linux|firmware|version|uptime|printers?|cameras?|phones?|laptops?|desktops?|tablets?|tv|servers?|kiosks?)\b|\d(?:\.\d+)?\s*(?:ghz|mhz|[kmg]bps|[kmg]b/s)\b|[:=/%@]",
         )
-        .unwrap()
     });
     let words: Vec<&str> = f.split_whitespace().collect();
     !words.is_empty()
@@ -1199,9 +1195,8 @@ fn vendor_like(f: &str) -> bool {
 /// "…and 121 more" (or "+121 more", "and 121 others"): devices the card
 /// only counts.
 fn unlisted_count(line: &str) -> Option<usize> {
-    static MORE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"(?i)^\s*(?:…|\.\.\.|\+)?\s*(?:and\s+)?(\d+)\s+(?:more|others?)\b")
-            .unwrap()
+    static MORE: std::sync::LazyLock<crate::re::Regex> = std::sync::LazyLock::new(|| {
+        crate::re::new(r"(?i)^\s*(?:…|\.\.\.|\+)?\s*(?:and\s+)?(\d+)\s+(?:more|others?)\b")
     });
     MORE.captures(line).and_then(|c| c[1].parse().ok())
 }

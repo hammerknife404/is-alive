@@ -1,6 +1,7 @@
 //! Embeds the icon, version info and application manifest in the Windows
 //! .exe (Explorer, taskbar, Alt-Tab, DPI, no admin prompt). Other targets take the icon from the window or the AppImage.
-//! Also lists every file under skills/ for `src/skills.rs` to embed.
+//! Also lists every file under skills/ for `src/skills.rs` to embed, and
+//! gzips egui's fonts for `src/fonts.rs`.
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -42,6 +43,29 @@ fn main() {
             .expect("failed to embed Windows icon and manifest");
     }
     skills();
+    fonts();
+}
+
+/// egui's four fonts, each gzipped into OUT_DIR as `<name>.ttf.gz`. Stored
+/// raw (eframe's `default_fonts`) they're 1.41 MB of the .exe; gzipped,
+/// 0.78 MB. `src/fonts.rs` inflates them once, at startup.
+fn fonts() {
+    use std::io::Write as _;
+    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
+    for (name, ttf) in [
+        ("Hack-Regular", epaint_default_fonts::HACK_REGULAR),
+        (
+            "NotoEmoji-Regular",
+            epaint_default_fonts::NOTO_EMOJI_REGULAR,
+        ),
+        ("Ubuntu-Light", epaint_default_fonts::UBUNTU_LIGHT),
+        ("emoji-icon-font", epaint_default_fonts::EMOJI_ICON),
+    ] {
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        gz.write_all(ttf).expect("gzip a font");
+        let gz = gz.finish().expect("gzip a font");
+        std::fs::write(out.join(format!("{name}.ttf.gz")), gz).expect("write a font");
+    }
 }
 
 /// `skills.rs` in OUT_DIR: `FILES`, each file under skills/ as

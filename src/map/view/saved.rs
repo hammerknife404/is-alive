@@ -921,9 +921,9 @@ fn header(path: &Path) -> Option<Summary> {
         return None;
     }
     let head = String::from_utf8_lossy(&head);
-    static FIELD: OnceLock<regex::Regex> = OnceLock::new();
+    static FIELD: OnceLock<crate::re::Regex> = OnceLock::new();
     let re = FIELD.get_or_init(|| {
-        regex::Regex::new(r#""(name|created|purpose|map)"\s*:\s*("(?:[^"\\]|\\.)*")?"#).unwrap()
+        crate::re::new(r#""(name|created|purpose|map)"\s*:\s*("(?:[^"\\]|\\.)*")?"#)
     });
     let mut doc = serde_json::Map::new();
     for c in re.captures_iter(&head) {

@@ -43,6 +43,18 @@ Keep the window in front and hands off while it runs: the map's packets stop whe
 
 `scripts/size.sh` (Linux, or Git Bash on Windows; it needs `cargo-bloat` 0.12.1 and `rustup component add llvm-tools`) writes `size-report.md`: the shipped binary's size, code by crate, the biggest functions, the sections over 64 KB, and the files built in.
 
+**What keeps the download small** (#163, from `size.sh`'s breakdown and one change at a time measured on the Linux binary):
+
+| Choice | Saves | Where |
+|---|---|---|
+| Release profile at `opt-level = "s"`, with what draws each frame (egui, its OpenGL and wgpu renderers, text shaping and rasterising) at 3 | 4.1 MiB, 17% | `[profile.release]` in `Cargo.toml` |
+| `regex-lite` instead of `regex` (no Unicode tables) | 1.3 MiB | every pattern goes through `src/re.rs`, which widens `\s` back to Unicode's white space; `\d`, `\w`, `\b` and `(?i)` are ASCII-only |
+| egui's four fonts gzipped instead of eframe's `default_fonts` | 0.64 MB of the `.exe` (the AppImage is compressed already) | `build.rs`, `src/fonts.rs` |
+
+The opt-level split has a trap: with fat LTO the merged program is optimised again at the root crate's level, so is-alive itself has to be at `"s"` too. With is-alive at 3 and its dependencies at `"s"`, the binary came out bigger than all at 3. A change to the split is checked with `perf.ps1` on a laptop, on the new `.exe` and the last release's, before it merges.
+
+Measured and left in, for now: the WebP decoder (0.38 MiB) and Linux screen-reader support (accessibility over D-Bus, 2 MiB of the Linux binary). The second renderer stays.
+
 ## Linux AppImage
 
 ```sh
