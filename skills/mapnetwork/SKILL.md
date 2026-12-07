@@ -165,7 +165,19 @@ the is-alive app, made on the technician's machine. Read `manifest.json` first:
   fine" from "never checked". A `Traceroute` run names the hops from the
   scanner out: the first hop is the LAN's gateway, and the first public
   address is the ISP's edge; use it to say which WAN the LAN leaves by, and
-  put the hop list in the internet/WAN node's `details`. A site
+  put the hop list in the internet/WAN node's `details`. A `Port Check`
+  run's `port` is a number for TCP and `500/udp` for UDP. A UDP port is
+  `open` (it answered), `closed` (ICMP port unreachable: nothing listens)
+  or `no answer` (silence: open or filtered, UDP can't tell), and its
+  `detail` says what the VPN probe heard. On 500/4500 *IKEv2 VPN answers*
+  means an IKE endpoint is up there (with the cipher it took or the DH
+  group it wants: a mismatch to check if a tunnel won't come up); *only
+  IKEv1* is a finding (legacy, and aggressive mode with a pre-shared key
+  can be cracked offline). On 1194 *OpenVPN answers, to anyone* is a
+  finding: no tls-auth or tls-crypt. WireGuard (51820) never answers, so
+  `no answer` there is no evidence either way; only `closed` says nothing
+  listens. Put an answering VPN endpoint on the firewall's node as a
+  `details` line; never call silence on a VPN port a closed VPN. A site
   keeps its runs from one visit to the next, so they can span visits: judge
   each check by its **newest** run (`started`); an older failure that a later
   run of the same check doesn't repeat is history, not a finding.

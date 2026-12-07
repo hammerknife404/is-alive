@@ -151,6 +151,10 @@ rates, not roaming; Nearby Wi-Fi lists other access points heard there (BSSIDs),
 reported, not judged. A Wi-Fi scan run is the same list from an active scan, one row per access point \
 (connected = yes on the scanner's own). A Path MTU run is the path MTU to one host (target), often across a VPN \
 or tunnel: largest is the largest packet that got through, in bytes, and a warning is a black hole on the way. \
+A Port Check run's port is a number for TCP and \"500/udp\" for UDP: a UDP port is open (it answered), \
+closed (ICMP port unreachable) or \"no answer\" (open or filtered, UDP can't tell), and its detail says what \
+the VPN probe heard: IKEv2 or only IKEv1 answering on 500/4500 (with the cipher or DH group), OpenVPN answering \
+anyone on 1194 (no tls-auth or tls-crypt), or why silence proves nothing (WireGuard on 51820 never answers). \
 A Domain join (others) run is about other computers: one row each, saying whether it named an Active \
 Directory domain when asked without credentials (an Entra ID join doesn't show that way). A Switch port run says \
 which switch port the scanner was plugged into: switch, port, VLANs and management address from the switch's own \

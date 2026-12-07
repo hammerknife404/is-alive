@@ -20,6 +20,7 @@ pub mod ssdp;
 pub mod subnet;
 pub mod targets;
 pub mod tls;
+pub mod udp;
 pub mod web;
 pub mod wifi;
 pub mod wol;

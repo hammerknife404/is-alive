@@ -8,7 +8,7 @@ describes. See "Updating this manual" at the end.
 
 A field guide to **is-alive**, the portable network tester for site visits: what every tab does, what every control means, worked examples with real numbers, and what to do when something doesn't look right.
 
-This manual describes **is-alive 0.42.1**, and is built into the app: **Help** at the bottom right, then **Manual**, or **F1** for the chapter about the tab you're on. It works with no network. The [wiki](https://github.com/hammerknife404/is-alive/wiki) has a shorter page per tab, and the [follow-along guide](../../FOLLOW-ALONG.md) is a 20-minute walk-through for people new to networking.
+This manual describes **is-alive 0.43.0**, and is built into the app: **Help** at the bottom right, then **Manual**, or **F1** for the chapter about the tab you're on. It works with no network. The [wiki](https://github.com/hammerknife404/is-alive/wiki) has a shorter page per tab, and the [follow-along guide](../../FOLLOW-ALONG.md) is a 20-minute walk-through for people new to networking.
 
 ## Contents
 
@@ -406,14 +406,14 @@ How to read it:
 
 ## 5. Port Check
 
-**What it's for:** finding which services a device offers: is the web interface on, is Remote Desktop open, is the mail server listening. It checks TCP ports only.
+**What it's for:** finding which services a device offers: is the web interface on, is Remote Desktop open, is the mail server listening, does the VPN endpoint answer. It checks TCP ports, and UDP ports you mark with `U:`.
 
 ### Controls
 
 | Control | What it does |
 |---|---|
 | **Host** | The device's name or address |
-| **Ports** | A list and/or ranges: `22,80,443,8000-8100` |
+| **Ports** | A list and/or ranges: `22,80,443,8000-8100`. `U:` before a port or range makes it UDP: `443,U:500,U:4500` checks TCP 443 and UDP 500 and 4500 (see *VPN endpoints (UDP)* below) |
 | **Presets ▾** | Ready-made lists (below); hover one to see its ports |
 | **Timeout** | How long to wait for each port (default 1500 ms) |
 | **Speed** | How fast to probe: **Gentle**, **Normal** (default), **Fast**, **Unthrottled**. The two numbers beside it are the rate (probes per second, 0 = no limit) and how many run at once; change them by hand for *Custom* |
@@ -428,7 +428,7 @@ How to read it:
 | Common (default) | 21–23, 25, 53, 80, 110, 135, 139, 143, 389, 443, 445, 465, 587, 636, 993, 995, 1433, 1723, 3306, 3389, 5432, 5900, 5985, 8080, 8443 |
 | Windows / AD | 53, 88, 135, 139, 389, 445, 464, 636, 3268, 3269, 3389, 5985, 5986, 9389 |
 | Web | 80, 443, 8000, 8008, 8080, 8443, 8888 |
-| Firewall / VPN | 22, 443, 1723, 4433, 8443, 10443 |
+| Firewall / VPN | 22, 443, 1723, 4433, 8443, 10443, and UDP 500, 4500, 1194, 51820 |
 | Mail | 25, 110, 143, 465, 587, 993, 995 |
 | Well-known 1-1024 | 1–1024 |
 
@@ -450,11 +450,19 @@ Gentle is least likely to set off intrusion detection; Fast and Unthrottled will
 - **filtered** (amber): no answer at all before the timeout, usually a firewall dropping it. On Windows a port that times out gets a second try, so one lost packet doesn't read as filtered.
 - **error**: the check itself failed (no route, out of resources); the reason shows in red under the status row.
 
+A UDP port shows as `500/udp` and reads differently, because UDP has no handshake of its own:
+
+- **open** (green): the service answered; **Details** says what it said.
+- **closed** (red): the host sent back *port unreachable*: nothing listens there.
+- **no answer** (amber): silence. It may be open and ignoring a stranger, or filtered: UDP can't tell them apart. **Details** says what silence means for that service.
+
+The VPN ports (500, 4500, 1194, 51820 over UDP) are always listed, closed or not, since their silence is the answer you came for.
+
 The status row counts **open** ports and how many were scanned; a progress bar shows rate and time left while it runs.
 
 ### Certificates
 
-With **Certificates** ticked, each open port that speaks TLS gets a **Certificate** column: who the certificate is for, who issued it, how long it has left, and whether this computer trusts it. These ports are read: HTTPS (443, 8443, 9443), SSL-VPN portals (4433, 4443, 10443), LDAPS (636, 3269), mail over TLS (465, 993, 995), DNS over TLS (853), WinRM over HTTPS (5986), and the web admin of a Synology (5001) or Proxmox (8006). An open port that isn't a known service is tried as well and shows a certificate only if it answers in TLS. Known plain-text services (SSH, HTTP, SMB, RDP) aren't tried, and nor is SMTP on 25 or 587, which only starts TLS after a command (the **Domains** tab's SMTP check covers that).
+With **Certificates** ticked, each open port that speaks TLS gets a **Certificate** column: who the certificate is for, who issued it, how long it has left, and whether this computer trusts it. These ports are read: HTTPS (443, 8443, 9443), SSL-VPN portals (4433, 4443, 10443), LDAPS (636, 3269), mail over TLS (465, 993, 995), DNS over TLS (853), WinRM over HTTPS (5986), and the web admin of a Synology (5001) or Proxmox (8006). An open port that isn't a known service is tried as well and shows a certificate only if it answers in TLS. When the run has UDP ports the column is headed **Details** and holds the UDP answers too; certificates are read over TCP only. Known plain-text services (SSH, HTTP, SMB, RDP) aren't tried, and nor is SMTP on 25 or 587, which only starts TLS after a command (the **Domains** tab's SMTP check covers that).
 
 | The cell reads | Meaning |
 |---|---|
@@ -469,6 +477,23 @@ With **Certificates** ticked, each open port that speaks TLS gets a **Certificat
 **Click a certificate** for its details: the full status, the names it's valid for, the issuer, the dates, the TLS version and cipher, and the chain the server sent (server first). **Copy** copies them. Trust is checked against this computer's own certificate store, as its browser would, so a CA your company pushes by Group Policy counts as trusted here too. Only the handshake is made: nothing else is sent, and nothing is stored.
 
 **Example: is the SSL-VPN's certificate about to lapse?** Type `vpn.example.com:4433` in **Host** (the port replaces the list) and press **Enter**. The row for 4433 shows the days left, and **Not valid for** if the name doesn't match the certificate.
+
+### VPN endpoints (UDP)
+
+Most VPNs run over UDP, where an empty packet gets no answer from anything. So on the VPN ports Port Check sends the opening packet of that VPN's own handshake, reads the reply, and stops: it never finishes a negotiation, logs in, or sends a key.
+
+| Port | What's sent | What an answer tells you |
+|---|---|---|
+| UDP 500 (IKE) | An IKEv2 *IKE_SA_INIT* offering AES-CBC, SHA-2 or SHA-1, and DH groups 14, 19 and 2 | **IKEv2 VPN answers**, with the cipher it accepted, or the DH group it wants instead (*it wants DH group 19 (256-bit ECP)*), or *none of the probe's common ciphers suit it*, or that it asked for a cookie first (DoS protection). **only IKEv1** means it refused IKEv2: legacy, and aggressive mode with a pre-shared key can be cracked offline. The probe is never IKEv1 and never aggressive mode |
+| UDP 4500 (IKE NAT-T) | The same, with the four zero bytes NAT traversal puts in front | As for 500. Many VPNs only answer here once a negotiation on 500 has found NAT, so silence on 4500 with 500 answering is normal |
+| UDP 1194 (OpenVPN) | OpenVPN's opening *hard reset* | **OpenVPN answers, to anyone**: it runs without tls-auth or tls-crypt, so its TLS handshake is open to every scan. With either, it ignores anything unsigned: silence can be a working server |
+| UDP 51820 (WireGuard) | One byte | Nothing, ever: WireGuard answers only a valid key, by design, so whether it's up can't be told from outside. Only *closed* (nothing listens) is a finding |
+
+Any other UDP port gets an empty packet: **open** if anything answers, **closed** on *port unreachable*, **no answer** otherwise. Each UDP port is tried twice before it reads **no answer**, so a run with UDP ports takes up to twice the **Timeout** for each silent one.
+
+The firewall at the other end logs the IKE probe as a negotiation that never finished, and an OpenVPN server logs a handshake that timed out. Neither is an attack, but tell the site first, as for any scan.
+
+**Example: does the site-to-site VPN's far end answer?** Type the far firewall's public address in **Host**, pick **Firewall / VPN** from **Presets ▾**, and press **Enter**. `500/udp open` with *IKEv2 VPN answers* means the far end is up and reachable on IKE; if the tunnel still won't come up, the Details' DH group or *NO_PROPOSAL_CHOSEN* points at mismatched settings rather than the path. `500/udp no answer` with 443 open means the firewall is there but drops IKE from you (or only allows it from the other site's address).
 
 ### Example: what does the router offer?
 
@@ -494,7 +519,7 @@ How to read it: DNS (53) means the router answers name lookups for the office; 8
 
 A device you expect to see with nothing open and every port *filtered* (tick **Show closed/filtered** under **Options**) is either down or behind a firewall that drops everything.
 
-**CSV columns:** host, ip, port, state, service, rtt_ms, error, tls_status, tls_issued_to, tls_issued_by, tls_expires (closed and filtered ports included; the tls_ columns are empty where no certificate was read). The text report and **Copy** add each certificate's details under its port.
+**CSV columns:** host, ip, port, state, service, rtt_ms, error, tls_status, tls_issued_to, tls_issued_by, tls_expires, detail (closed and filtered ports included; the tls_ columns are empty where no certificate was read). A UDP port reads `500/udp`, and its **detail** is the Details text. Runs saved by an older version read back with an empty detail. The text report and **Copy** add each certificate's details under its port.
 
 ---
 
@@ -1843,6 +1868,7 @@ is-alive was built for sites with regulated data (healthcare, finance): it sends
 - **Everything else only when you run it.** No telemetry, no accounts, no analytics. A **Domain Health** run looks up this network's public address (one DNS query to OpenDNS) and asks the blacklists about it with the domain's mail servers, so the lists' operators see it; its MTA-STS and RDAP lookups go over HTTPS only. The manual is built in and opens with no network. Links (Help's online entries, the update link, a card's Web button) open in your own browser; **Report a problem** fills in only the version and the system (Windows or Linux), and sends nothing until you submit the form on GitHub.
 - **Which port am I on? only listens.** It sends nothing: it waits on the wired adapter for the switch's own LLDP or CDP announcement, which the switch sends to every port anyway, and parses it with a reader tested against damaged and random frames. On Windows it uses Npcap only if you installed it, never promiscuous; while it listens (65 seconds at most) Npcap lets all multicast frames through to that capture, and drops that when it closes. On Linux it needs the raw-socket capability, or reads what lldpd or systemd-networkd, already running, heard; it never suggests installing or starting lldpd, which would announce this computer to the switch. Port descriptions can hold a person's name (*J. Smith desk*): they go to Results and the Claude Handoff as the switch gave them. Its optional **Ask** sends SNMP to the one switch you type, asking for this computer's MAC only.
 - **SNMP only when you ask, to the one device you pick.** The inspector's **SNMP** sends to that device's UDP 161 and nothing else; a sweep and a Full scan never send SNMP. The community you type is kept in memory for the session only: never in settings, Results, the Site report or a Site Bundle.
+- **Port Check's VPN probes start a handshake and stop.** On UDP 500, 4500 and 1194 it sends the first packet of an IKEv2 or OpenVPN handshake with random bytes where the keys would go, reads the reply from that host and port only, and goes no further: no login, no pre-shared key, no certificate. Nothing about the VPN is stored beyond the Details line.
 - **Configs are sanitized on this computer** before anything is saved or shared, as described in [Config Export](#10-config-export). Notes and Known problems are redacted as described in [Notes](#12-notes).
 - **The clipboard:** on Windows, everything the app copies is kept out of clipboard history (Win+V), cloud clipboard sync and clipboard managers; when another program is holding the clipboard, nothing is copied and a message says so, rather than a copy that would land in history. On Linux, the app's copies are marked for clipboard managers (Klipper and others) to leave out of their history. When the app closes, it clears the clipboard if it still holds the app's last copy.
 - **At rest** there are only the settings file, `startup.log` (which renderer opened the window), `notes.md` (redacted, with any photos added to it), `map-clients.txt` (the live map's **Clients** choice) and, if you unredacted a detected value, `notes-allow.json` (the values you chose to keep); the notes files are readable only by your user account. Each site's folder holds the same kinds of files, plus `site.json` with the *paths* of its configs: the configs themselves are never copied. A site's folder also holds `results.json`, its Results (hosts, addresses, DNS and port results as the runs showed them), readable only by your user account; **Keep with site** off on the Results tab keeps them in memory only and takes the file away. Scratch's Results go in `results.json` in the profile folder, readable only by your user account, and each run is dropped 24 hours after it started. On Linux and macOS the data folder itself is readable by your user only (mode 700, set at every start), so other accounts can't list the sites in it either. On Windows the profile folder already is; a portable `is-alive-data` folder keeps the permissions of wherever you put it. A config a site remembers on a network share (`\\server\share\…`) isn't opened by itself when the site opens or the app starts: open it from Config Export when you're on that network.

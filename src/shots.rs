@@ -252,6 +252,14 @@ const SCENES: &[Scene] = &[
         },
         |a| over(a.ports.is_running(), a.ports.error()),
     ),
+    // A made-up Firewall / VPN run: IKE answered on 500/udp, the other
+    // VPN ports silent or closed. Nothing is sent.
+    scene(
+        "port-check-vpn",
+        Tab::Ports,
+        |a, _| a.ports.sample_for_shots(),
+        at_once,
+    ),
     // A MAC and its IP typed: the button reads Wake & wait. Nothing is
     // sent; the tour never wakes anything.
     scene(
