@@ -1,8 +1,9 @@
 use crate::input::Field;
 use crate::job::{Job, pump};
 use crate::log::{self, Table};
-use crate::net::ports::{self, PRESETS, parse_ports, service_name};
+use crate::net::ports::{self, PRESETS, Proto, label, parse_spec, service_name};
 use crate::net::tls::{self, Level};
+use crate::net::udp::{self, UdpState};
 use crate::net::{self, TcpState};
 use crate::widgets::{self, Action};
 use eframe::egui::{self, RichText, Ui};
@@ -23,11 +24,70 @@ pub const COLUMNS: &[&str] = &[
     "tls_issued_to",
     "tls_issued_by",
     "tls_expires",
+    "detail",
 ];
+
+/// What a port gave back, over its protocol.
+#[derive(Clone, Debug, PartialEq)]
+enum State {
+    Tcp(TcpState),
+    Udp(UdpState),
+}
+
+/// One port's result. `ms`: the connect or reply time.
+#[derive(Clone, Debug, PartialEq)]
+struct Row {
+    port: u16,
+    proto: Proto,
+    state: State,
+    ms: f64,
+}
+
+impl Row {
+    fn open(&self) -> bool {
+        matches!(
+            self.state,
+            State::Tcp(TcpState::Open) | State::Udp(UdpState::Open(_))
+        )
+    }
+
+    fn error(&self) -> Option<&str> {
+        match &self.state {
+            State::Tcp(TcpState::Error(e)) | State::Udp(UdpState::Error(e)) => Some(e),
+            _ => None,
+        }
+    }
+
+    /// A UDP port's answer, or what its silence or closing means; "" for
+    /// TCP (its certificate has columns of its own).
+    fn detail(&self) -> String {
+        match &self.state {
+            State::Udp(UdpState::Open(said)) => said.clone(),
+            State::Udp(UdpState::Silent) => udp::silence(self.port).into(),
+            State::Udp(UdpState::Closed) => {
+                "Nothing listens here: the host said so (ICMP port unreachable)".into()
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// Listed with closed and filtered hidden: open ports, errors, and
+    /// every result on a VPN's UDP port (its silence or closing is the
+    /// answer to the question asked).
+    fn shown(&self, show_closed: bool) -> bool {
+        show_closed
+            || match &self.state {
+                State::Udp(_) if udp::Kind::of(self.port).is_vpn() => true,
+                State::Tcp(TcpState::Closed | TcpState::Filtered)
+                | State::Udp(UdpState::Closed | UdpState::Silent) => false,
+                _ => true,
+            }
+    }
+}
 
 enum Ev {
     Resolved(IpAddr, usize),
-    Result(u16, TcpState, f64),
+    Result(Row),
     Cert(u16, Result<tls::Info, String>),
     Error(String),
 }
@@ -53,7 +113,7 @@ pub struct PortTool {
     started_at: Instant,
     target: Option<IpAddr>,
     total: usize,
-    results: Vec<(u16, TcpState, f64)>,
+    results: Vec<Row>,
     /// What each open TLS port presented, or why it couldn't be read.
     tls: BTreeMap<u16, Result<tls::Info, String>>,
     /// The port whose certificate window is open.
@@ -87,15 +147,62 @@ impl Default for PortTool {
 }
 
 impl PortTool {
+    /// For the screenshot tour: a made-up finished Firewall / VPN run on a
+    /// documentation address, TCP and UDP rows. Nothing is sent.
+    pub fn sample_for_shots(&mut self) {
+        self.host = "vpn.example.com".into();
+        self.ran_host = self.host.clone();
+        self.ports = PRESETS
+            .iter()
+            .find(|(name, _)| name.contains("VPN"))
+            .map_or(PRESETS[0].1, |p| p.1)
+            .into();
+        self.target = Some(IpAddr::from([203, 0, 113, 10]));
+        let tcp = |port, state, ms| Row {
+            port,
+            proto: Proto::Tcp,
+            state: State::Tcp(state),
+            ms,
+        };
+        let udp = |port, state, ms| Row {
+            port,
+            proto: Proto::Udp,
+            state: State::Udp(state),
+            ms,
+        };
+        self.results = vec![
+            tcp(22, TcpState::Filtered, 0.0),
+            tcp(443, TcpState::Open, 18.2),
+            udp(
+                500,
+                UdpState::Open(
+                    "IKEv2 VPN answers: it wants DH group 19 (256-bit ECP), not the probe's 14"
+                        .into(),
+                ),
+                21.7,
+            ),
+            tcp(1723, TcpState::Filtered, 0.0),
+            udp(1194, UdpState::Closed, 0.0),
+            tcp(4433, TcpState::Open, 19.0),
+            udp(4500, UdpState::Silent, 0.0),
+            tcp(8443, TcpState::Closed, 0.0),
+            tcp(10443, TcpState::Filtered, 0.0),
+            udp(51820, UdpState::Silent, 0.0),
+        ];
+        self.total = self.results.len();
+    }
+
     /// Drain worker messages. Called every frame so results stay current
     /// while another tab is shown.
     pub fn poll(&mut self) -> bool {
         pump(&mut self.job, |ev| match ev {
             Ev::Resolved(ip, n) => (self.target, self.total) = (Some(ip), n),
             // Keep port order without re-sorting the whole list each frame.
-            Ev::Result(p, s, ms) => {
-                let at = self.results.partition_point(|r| r.0 < p);
-                self.results.insert(at, (p, s, ms));
+            Ev::Result(row) => {
+                let at = self
+                    .results
+                    .partition_point(|r| (r.port, r.proto) < (row.port, row.proto));
+                self.results.insert(at, row);
             }
             Ev::Cert(p, r) => {
                 self.tls.insert(p, r);
@@ -130,7 +237,7 @@ impl PortTool {
                 Field::Ports,
                 &mut self.ports,
                 ui.available_width() - widgets::LEAD_W - 90.0,
-                "22,80,443,8000-8100",
+                "22,80,443,8000-8100, U:500 for UDP",
             );
             ui.menu_button("Presets ▾", |ui| {
                 for (name, spec) in PRESETS {
@@ -173,15 +280,8 @@ impl PortTool {
         widgets::error(ui, &self.err);
         ui.separator();
 
-        let open = self
-            .results
-            .iter()
-            .filter(|r| r.1 == TcpState::Open)
-            .count();
-        let first_err = self.results.iter().find_map(|r| match &r.1 {
-            TcpState::Error(e) => Some(e.as_str()),
-            _ => None,
-        });
+        let open = self.results.iter().filter(|r| r.open()).count();
+        let first_err = self.results.iter().find_map(Row::error);
         widgets::status_row(
             ui,
             |ui| {
@@ -219,7 +319,9 @@ impl PortTool {
                 widgets::empty_state(
                     ui,
                     "Check a host's ports",
-                    "Enter a host and press Enter. Ports takes lists and ranges, or pick a preset.",
+                    "Enter a host and press Enter. Ports takes lists and ranges (U:500 for a UDP \
+                     port), or pick a preset: Firewall / VPN checks the SSL-VPN portals and \
+                     whether IKE, OpenVPN and WireGuard answer.",
                     &[],
                 );
             }
@@ -228,10 +330,10 @@ impl PortTool {
 
         self.cert_window(ui.ctx());
         // Virtualized: a full 1-65535 scan with closed ports shown stays fast.
-        let rows: Vec<&(u16, TcpState, f64)> = self
+        let rows: Vec<&Row> = self
             .results
             .iter()
-            .filter(|r| self.show_closed || !matches!(r.1, TcpState::Closed | TcpState::Filtered))
+            .filter(|r| r.shown(self.show_closed))
             .collect();
         if rows.is_empty() && !running {
             widgets::empty_hint(
@@ -240,13 +342,16 @@ impl PortTool {
             );
             return;
         }
-        let cols = [70.0, 80.0, 120.0, 80.0];
+        let cols = [80.0, 80.0, 120.0, 80.0];
+        let any_udp = rows.iter().any(|r| r.proto == Proto::Udp);
         let any_tls = !self.tls.is_empty();
         ui.horizontal(|ui| {
             for (h, w) in ["Port", "State", "Service", "Time"].iter().zip(cols) {
                 ui.add_sized([w, 18.0], egui::Label::new(RichText::new(*h).strong()));
             }
-            if any_tls {
+            if any_udp {
+                ui.label(RichText::new("Details").strong());
+            } else if any_tls {
                 ui.label(RichText::new("Certificate").strong());
             }
         });
@@ -259,10 +364,10 @@ impl PortTool {
             row_h,
             rows.len(),
             |ui, range| {
-                for (i, (port, state, ms)) in range.clone().zip(&rows[range]) {
-                    let (txt, c) = state_label(state);
-                    let time = if *state == TcpState::Open {
-                        widgets::fmt_ms(*ms)
+                for (i, row) in range.clone().zip(&rows[range]) {
+                    let (txt, c) = state_label(&row.state);
+                    let time = if row.open() {
+                        widgets::fmt_ms(row.ms)
                     } else {
                         String::new()
                     };
@@ -280,12 +385,21 @@ impl PortTool {
                         let cell = |ui: &mut Ui, w: f32, t: RichText| {
                             ui.add_sized([w, crate::theme::TARGET_H], egui::Label::new(t));
                         };
-                        cell(ui, cols[0], RichText::new(port.to_string()).monospace());
+                        cell(
+                            ui,
+                            cols[0],
+                            RichText::new(label(row.port, row.proto)).monospace(),
+                        );
                         cell(ui, cols[1], RichText::new(txt).color(c));
-                        cell(ui, cols[2], RichText::new(service_name(*port)));
+                        cell(ui, cols[2], RichText::new(service_name(row.port)));
                         cell(ui, cols[3], RichText::new(time));
-                        if let Some(r) = self.tls.get(port) {
-                            view = view.or(cert_cell(ui, r, now).then_some(*port));
+                        match row.proto {
+                            Proto::Tcp => {
+                                if let Some(r) = self.tls.get(&row.port) {
+                                    view = view.or(cert_cell(ui, r, now).then_some(row.port));
+                                }
+                            }
+                            Proto::Udp => udp_cell(ui, row),
                         }
                     });
                 }
@@ -368,14 +482,27 @@ impl PortTool {
         let host = self.target.map(|i| i.to_string()).unwrap_or_default();
         let mut s = format!("Port scan of {} ({host})\n", self.ran_host);
         let now = chrono::Utc::now();
-        for (port, state, _) in &self.results {
-            if self.show_closed || !matches!(state, TcpState::Closed | TcpState::Filtered) {
+        let w = if self.results.iter().any(|r| r.proto == Proto::Udp) {
+            9
+        } else {
+            5
+        };
+        for row in &self.results {
+            if row.shown(self.show_closed) {
                 s += &format!(
-                    "{port:>5}  {:<9} {}\n",
-                    state_label(state).0,
-                    service_name(*port)
+                    "{:>w$}  {:<9} {}\n",
+                    label(row.port, row.proto),
+                    state_label(&row.state).0,
+                    service_name(row.port)
                 );
-                match self.tls.get(port) {
+                let detail = row.detail();
+                if !detail.is_empty() {
+                    s += &format!("         {detail}\n");
+                }
+                if row.proto == Proto::Udp {
+                    continue;
+                }
+                match self.tls.get(&row.port) {
                     Some(Ok(info)) => {
                         for (k, v) in info.details(now) {
                             s += &format!("         {k}: {v}\n");
@@ -396,26 +523,27 @@ impl PortTool {
         let rows = self
             .results
             .iter()
-            .map(|(port, state, ms)| {
-                let (st, err) = match state {
-                    TcpState::Error(e) => ("error", e.as_str()),
-                    s => (state_label(s).0, ""),
+            .map(|row| {
+                let tls = match row.proto {
+                    Proto::Tcp => self.tls.get(&row.port),
+                    Proto::Udp => None,
                 };
                 vec![
                     self.ran_host.clone(),
                     ip.clone(),
-                    port.to_string(),
-                    st.to_string(),
-                    service_name(*port).to_string(),
-                    if *state == TcpState::Open {
-                        log::ms(*ms)
+                    label(row.port, row.proto),
+                    state_label(&row.state).0.to_string(),
+                    service_name(row.port).to_string(),
+                    if row.open() {
+                        log::ms(row.ms)
                     } else {
                         String::new()
                     },
-                    err.to_string(),
+                    row.error().unwrap_or("").to_string(),
                 ]
                 .into_iter()
-                .chain(tls_cells(self.tls.get(port), now))
+                .chain(tls_cells(tls, now))
+                .chain([row.detail()])
                 .collect()
             })
             .collect();
@@ -453,7 +581,7 @@ impl PortTool {
             }
             Err(e) => return self.err = Some(e),
         };
-        let ports = match parse_ports(&self.ports) {
+        let ports = match parse_spec(&self.ports) {
             Ok(p) => p,
             Err(e) => return self.err = Some(e),
         };
@@ -477,11 +605,25 @@ impl PortTool {
             tx.send(Ev::Resolved(ip, ports.len()));
             // The name as typed is what the certificate must be valid for.
             let name = host.trim_matches(['[', ']']).to_string();
-            net::par_for(&ports, threads, rate, tx.cancel_flag(), |&p| {
+            net::par_for(&ports, threads, rate, tx.cancel_flag(), |&(p, proto)| {
                 let addr = SocketAddr::new(ip, p);
+                if proto == Proto::Udp {
+                    let (state, ms) = udp::probe(addr, timeout);
+                    return tx.send(Ev::Result(Row {
+                        port: p,
+                        proto,
+                        state: State::Udp(state),
+                        ms,
+                    }));
+                }
                 let (state, ms) = net::tcp_check(addr, timeout);
                 let open = state == TcpState::Open;
-                tx.send(Ev::Result(p, state, ms));
+                tx.send(Ev::Result(Row {
+                    port: p,
+                    proto,
+                    state: State::Tcp(state),
+                    ms,
+                }));
                 let want = ports::tls(p);
                 if !certs || !open || want == ports::Tls::No {
                     return;
@@ -573,13 +715,26 @@ fn tls_cells(
     }
 }
 
-fn state_label(s: &TcpState) -> (&'static str, egui::Color32) {
+fn state_label(s: &State) -> (&'static str, egui::Color32) {
     match s {
-        TcpState::Open => ("open", widgets::ok()),
-        TcpState::Closed => ("closed", widgets::bad()),
-        TcpState::Filtered => ("filtered", widgets::warn()),
-        TcpState::Error(_) => ("error", widgets::bad()),
+        State::Tcp(TcpState::Open) | State::Udp(UdpState::Open(_)) => ("open", widgets::ok()),
+        State::Tcp(TcpState::Closed) | State::Udp(UdpState::Closed) => ("closed", widgets::bad()),
+        State::Tcp(TcpState::Filtered) => ("filtered", widgets::warn()),
+        State::Udp(UdpState::Silent) => ("no answer", widgets::warn()),
+        State::Tcp(TcpState::Error(_)) | State::Udp(UdpState::Error(_)) => {
+            ("error", widgets::bad())
+        }
     }
+}
+
+/// A UDP port's Details cell: what it answered, or what its silence or
+/// closing means. Cut to fit; the whole line on hover.
+fn udp_cell(ui: &mut Ui, row: &Row) {
+    let detail = row.detail();
+    let text = RichText::new(&detail);
+    let text = if row.open() { text } else { text.weak() };
+    ui.add(egui::Label::new(text).truncate())
+        .on_hover_text(detail);
 }
 
 #[cfg(test)]
@@ -592,7 +747,12 @@ mod tests {
     fn a_bad_host_keeps_the_last_run() {
         let mut t = PortTool {
             ran_host: "nas.local".into(),
-            results: vec![(22, TcpState::Open, 1.0)],
+            results: vec![Row {
+                port: 22,
+                proto: Proto::Tcp,
+                state: State::Tcp(TcpState::Open),
+                ms: 1.0,
+            }],
             ..Default::default()
         };
         t.host = "not a host!".into();

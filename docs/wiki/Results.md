@@ -9,7 +9,7 @@ CSV export uses each tool's own columns, one row per result, with the run's star
 | Tool | Columns |
 |---|---|
 | Ping | target, mode, port, seq, from, status, rtt_ms, ttl, bytes |
-| Port Check | host, ip, port, state, service, rtt_ms, error (closed/filtered included) |
+| Port Check | host, ip, port, state, service, rtt_ms, error, tls_status, tls_issued_to, tls_issued_by, tls_expires, detail (closed/filtered included; UDP ports read `500/udp`; runs saved before 0.43.0 read back with an empty detail) |
 | Traceroute | host, ip, hop, address, name, rtt1_ms, rtt2_ms, rtt3_ms, note |
 | Speed Test | server, ip, phase (idle/download/upload), mbps, mb, seconds, streams, probe, probes, lost, latency_avg_ms, latency_min_ms, latency_max_ms, jitter_ms, loss_pct, added_ms, mos |
 | Subnet Sweep | range, ip, rtt_ms, ttl, mac, vendor, name, open_ports, found_by (alive hosts; how each was found, space-separated: `ping`, `arp`, `mdns`, `ssdp`; rows without `ping` have no rtt_ms) |
@@ -17,6 +17,7 @@ CSV export uses each tool's own columns, one row per result, with the run's star
 | Advanced | domain, resolver, section, check, check_status, kind (finding/record), status, text |
 | Host info | field, value (with `dhcp_server`, `lease_obtained`, `lease_expires`, `dns_servers`, `dns_suffix`) |
 | Network checks | check, status, detail |
+| Path MTU | target, status, largest, detail (one row, from Ping's **MTU** mode; *largest* is the largest packet through, in bytes) |
 | Switch port | field, value: switch, port, port_description, vlan, voice_vlan, vlan_names, management, poe, model, chassis_id, protocol, heard_via, adapter (from **Which port?** in the status bar); or result and detail when nothing named the port |
 | Wi-Fi scan | ssid, bssid, band, channel, signal_dbm, signal_pct, connected (one row per access point, from **Scan Wi-Fi** on a Network checks run) |
 | Domain join | section, field, value (the first rows: `join`, `kind` and `domain`) |

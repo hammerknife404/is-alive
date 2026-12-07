@@ -3,7 +3,8 @@
 //! whether HTTPS is inspected (a firewall or security software
 //! decrypting it and re-signing every site's certificate), and whether
 //! this computer's clock is right (Active Directory sign-in fails past five
-//! minutes off; TLS and sign-in codes before that).
+//! minutes off; TLS and sign-in codes before that), and whether the way out
+//! is a VPN's.
 
 use super::{tls, web};
 use std::io;
@@ -97,6 +98,77 @@ pub fn judge_gateways(routes: &[super::netconf::Route]) -> Item {
             item(Status::Warn, detail)
         }
     }
+}
+
+// ----------------------------------------------------------------- VPN
+
+/// How many of a split tunnel's networks are named, per VPN.
+const NETWORKS_SHOWN: usize = 8;
+
+/// Whether a VPN is up, and whether the internet goes through it. `out`:
+/// the adapter carrying the route to the internet (`netconf::adapter_to`);
+/// `vpns`: the VPN adapters that are up (`netconf::vpns`). Read, nothing
+/// sent. Through a VPN (a full tunnel) the rest of the run measures the
+/// VPN's far end, not this site's internet, so that's a warning: the
+/// technician is testing the wrong network.
+pub fn judge_vpn(out: Option<&super::netconf::Adapter>, vpns: &[super::netconf::Vpn]) -> Item {
+    let check = "VPN";
+    let item = |status, detail| Item {
+        check,
+        status,
+        detail,
+    };
+    let names = || {
+        let v: Vec<String> = vpns.iter().map(super::netconf::Vpn::label).collect();
+        let n = v.len();
+        (v.join(" and "), if n == 1 { "is" } else { "are" })
+    };
+    let Some(out) = out else {
+        let up = if vpns.is_empty() {
+            String::new()
+        } else {
+            let (v, is) = names();
+            format!(" ({v} {is} up)")
+        };
+        return item(
+            Status::Unknown,
+            format!(
+                "No route to the internet, so whether it goes through a VPN couldn't be told{up}"
+            ),
+        );
+    };
+    let way = super::netconf::label(&out.name, &out.desc);
+    if out.vpn {
+        return item(
+            Status::Warn,
+            format!(
+                "Full tunnel: the internet goes out through {way}, a VPN. HTTPS inspection, \
+                 Path MTU and a speed test from here measure the VPN and its far end, not this \
+                 site's internet: disconnect it to test the site"
+            ),
+        );
+    }
+    if vpns.is_empty() {
+        return item(
+            Status::Ok,
+            format!("No VPN is connected: the internet goes out through {way}"),
+        );
+    }
+    let (v, is) = names();
+    let mut detail = format!("Split tunnel: {v} {is} up, but the internet goes out through {way}");
+    for vpn in vpns.iter().filter(|v| !v.networks.is_empty()) {
+        let mut nets: Vec<String> = vpn
+            .networks
+            .iter()
+            .take(NETWORKS_SHOWN)
+            .map(|(ip, p)| format!("{ip}/{p}"))
+            .collect();
+        if vpn.networks.len() > NETWORKS_SHOWN {
+            nets.push(format!("and {} more", vpn.networks.len() - NETWORKS_SHOWN));
+        }
+        detail += &format!(". Through {}: {}", vpn.name, nets.join(", "));
+    }
+    item(Status::Ok, detail)
 }
 
 // ------------------------------------------------------------- portal
@@ -748,6 +820,68 @@ mod tests {
         assert_eq!(vpn.status, Status::Ok);
         assert_eq!(vpn.detail, "One way out: 192.0.2.1 on Ethernet");
         assert_eq!(judge_gateways(&[]).status, Status::Unknown);
+    }
+
+    #[test]
+    fn a_vpn_is_named_and_a_full_tunnel_warns() {
+        use crate::net::netconf::{Adapter, Vpn};
+        let eth = Adapter {
+            name: "Ethernet".into(),
+            ..Default::default()
+        };
+        let gp = Adapter {
+            name: "Ethernet 3".into(),
+            desc: "PANGP Virtual Ethernet Adapter".into(),
+            vpn: true,
+            ..Default::default()
+        };
+        let wg = |n: usize| Vpn {
+            name: "wg0".into(),
+            desc: String::new(),
+            networks: (0..n)
+                .map(|i| (std::net::Ipv4Addr::new(10, 20, i as u8, 0), 24))
+                .collect(),
+        };
+        // None up.
+        let r = judge_vpn(Some(&eth), &[]);
+        assert_eq!(r.status, Status::Ok);
+        assert_eq!(
+            r.detail,
+            "No VPN is connected: the internet goes out through Ethernet"
+        );
+        // Full tunnel: everything else in the run describes the VPN.
+        let r = judge_vpn(Some(&gp), &[]);
+        assert_eq!(r.status, Status::Warn);
+        assert!(
+            r.detail.starts_with(
+                "Full tunnel: the internet goes out through Ethernet 3 (PANGP Virtual Ethernet \
+                 Adapter), a VPN"
+            ) && r.detail.contains("disconnect it"),
+            "{}",
+            r.detail
+        );
+        // Split: up, the internet goes out locally, its networks named.
+        let r = judge_vpn(Some(&eth), &[wg(2)]);
+        assert_eq!(r.status, Status::Ok);
+        assert_eq!(
+            r.detail,
+            "Split tunnel: wg0 is up, but the internet goes out through Ethernet. Through \
+             wg0: 10.20.0.0/24, 10.20.1.0/24"
+        );
+        // Many networks: the first few and a count.
+        let r = judge_vpn(Some(&eth), &[wg(11)]);
+        assert!(
+            r.detail.ends_with("10.20.7.0/24, and 3 more"),
+            "{}",
+            r.detail
+        );
+        // No networks read (a table of its own): nothing claimed.
+        let r = judge_vpn(Some(&eth), &[wg(0)]);
+        assert!(!r.detail.contains("Through"), "{}", r.detail);
+        // No way out at all.
+        let r = judge_vpn(None, &[wg(0), wg(0)]);
+        assert_eq!(r.status, Status::Unknown);
+        assert!(r.detail.ends_with("(wg0 and wg0 are up)"), "{}", r.detail);
     }
 
     #[test]

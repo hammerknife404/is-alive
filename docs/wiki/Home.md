@@ -7,7 +7,7 @@
 | Tab | What it does |
 |---|---|
 | [Ping](Ping) | ICMP or TCP ping with a live latency graph, loss and min/avg/max |
-| [Port Check](Port-Check) | TCP port scan: lists, ranges and presets, with service names |
+| [Port Check](Port-Check) | TCP port scan, and UDP VPN probes (IKE, OpenVPN, WireGuard): lists, ranges and presets, with service names |
 | [Traceroute](Traceroute) | Every router to a host, three probes per hop |
 | [Subnet Sweep](Subnet-Sweep) | Live hosts on a subnet, with names, MACs, vendors and an Inventory for /mapnetwork |
 | [DNS Lookup](DNS-Lookup) | Any record type from any resolver, or every resolver compared |

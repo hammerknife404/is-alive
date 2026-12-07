@@ -10,9 +10,12 @@ pub const PRESETS: &[(&str, &str)] = &[
         "53,88,135,139,389,445,464,636,3268,3269,3389,5985,5986,9389",
     ),
     ("Web", "80,443,8000,8008,8080,8443,8888"),
-    // TCP only: IKE (500/4500) and OpenVPN's default 1194 are UDP, which a
-    // connect scan can't test, so they'd always read filtered.
-    ("Firewall / VPN", "22,443,1723,4433,8443,10443"),
+    // The SSL-VPN portals over TCP; IKE, OpenVPN and WireGuard over UDP,
+    // each probed in its own protocol (net/udp.rs).
+    (
+        "Firewall / VPN",
+        "22,443,1723,4433,8443,10443,U:500,U:4500,U:1194,U:51820",
+    ),
     ("Mail", "25,110,143,465,587,993,995"),
     ("Well-known 1-1024", "1-1024"),
 ];
@@ -91,6 +94,7 @@ const SERVICES: &[(u16, &str)] = &[
     (10443, "fortinet-sslvpn"),
     (25565, "minecraft"),
     (27017, "mongodb"),
+    (51820, "wireguard"),
 ];
 
 /// Whether a port's service speaks TLS from its first byte, for the Ports
@@ -129,6 +133,48 @@ pub fn service_name(port: u16) -> &'static str {
         .binary_search_by_key(&port, |(p, _)| *p)
         .map(|i| SERVICES[i].1)
         .unwrap_or("")
+}
+
+/// Which protocol a port is checked over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Proto {
+    Tcp,
+    Udp,
+}
+
+/// Parse Port Check's box: "22,80,443,8000-8010,U:500,U:1194" into a
+/// sorted, de-duplicated list. `U:` before a port or range makes it UDP
+/// (nmap's spelling; `T:` is TCP, the default), for that item only.
+/// Sorted by port, TCP before UDP on the same number.
+pub fn parse_spec(spec: &str) -> Result<Vec<(u16, Proto)>, String> {
+    let mut out = Vec::new();
+    for part in spec
+        .split([',', ' ', ';'])
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let (proto, rest) = match part.split_once(':') {
+            Some((p, r)) if p.eq_ignore_ascii_case("u") => (Proto::Udp, r),
+            Some((p, r)) if p.eq_ignore_ascii_case("t") => (Proto::Tcp, r),
+            Some(_) => return Err(format!("invalid port '{part}' (U: for UDP, T: for TCP)")),
+            None => (Proto::Tcp, part),
+        };
+        out.extend(parse_ports(rest)?.into_iter().map(|p| (p, proto)));
+    }
+    out.sort_unstable();
+    out.dedup();
+    if out.is_empty() {
+        return Err("no ports given".into());
+    }
+    Ok(out)
+}
+
+/// A port as Port Check writes it: "443", or "500/udp".
+pub fn label(port: u16, proto: Proto) -> String {
+    match proto {
+        Proto::Tcp => port.to_string(),
+        Proto::Udp => format!("{port}/udp"),
+    }
 }
 
 /// Parse "22,80,443,8000-8010" into a sorted, de-duplicated port list.
@@ -209,7 +255,30 @@ mod tests {
     #[test]
     fn presets_parse() {
         for (_, spec) in PRESETS {
-            parse_ports(spec).unwrap();
+            parse_spec(spec).unwrap();
         }
+        // The Map's and Full scan's quick check: TCP only.
+        parse_ports(PRESETS[0].1).unwrap();
+    }
+
+    #[test]
+    fn u_makes_a_port_udp() {
+        use Proto::*;
+        assert_eq!(
+            parse_spec("443,u:500, U:4500-4501,T:22,500").unwrap(),
+            vec![
+                (22, Tcp),
+                (443, Tcp),
+                (500, Tcp),
+                (500, Udp),
+                (4500, Udp),
+                (4501, Udp)
+            ]
+        );
+        assert!(parse_spec("X:22").is_err());
+        assert!(parse_spec("U:").is_err());
+        assert!(parse_spec("U:0").is_err());
+        assert_eq!(label(500, Udp), "500/udp");
+        assert_eq!(label(443, Tcp), "443");
     }
 }

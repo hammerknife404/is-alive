@@ -143,10 +143,19 @@ Host info's dhcp_server, lease_obtained, lease_expires, dns_servers and dns_suff
 given, recorded, not judged. Network checks: a Default gateways warning means wired and Wi-Fi led to \
 different gateways (Wi-Fi may skip the firewall); a failing Captive portal row means a portal answered in the \
 internet's place, so that run's internet-side checks judged the portal; a Path MTU warning is an MTU black hole; \
+a VPN warning (full tunnel) means the internet went out through a VPN, so that run's internet-side checks, the \
+traceroute and the public address describe the VPN, not the site, and a split tunnel's detail lists the networks \
+routed through the VPN (the far side's, not this site's); \
 the Wi-Fi row is one snapshot of the access point the scanner was on (its BSSID), with channel width and link \
 rates, not roaming; Nearby Wi-Fi lists other access points heard there (BSSIDs), those on its channel first, \
 reported, not judged. A Wi-Fi scan run is the same list from an active scan, one row per access point \
-(connected = yes on the scanner's own). A Domain join (others) run is about other computers: one row each, saying whether it named an Active \
+(connected = yes on the scanner's own). A Path MTU run is the path MTU to one host (target), often across a VPN \
+or tunnel: largest is the largest packet that got through, in bytes, and a warning is a black hole on the way. \
+A Port Check run's port is a number for TCP and \"500/udp\" for UDP: a UDP port is open (it answered), \
+closed (ICMP port unreachable) or \"no answer\" (open or filtered, UDP can't tell), and its detail says what \
+the VPN probe heard: IKEv2 or only IKEv1 answering on 500/4500 (with the cipher or DH group), OpenVPN answering \
+anyone on 1194 (no tls-auth or tls-crypt), or why silence proves nothing (WireGuard on 51820 never answers). \
+A Domain join (others) run is about other computers: one row each, saying whether it named an Active \
 Directory domain when asked without credentials (an Entra ID join doesn't show that way). A Switch port run says \
 which switch port the scanner was plugged into: switch, port, VLANs and management address from the switch's own \
 LLDP or CDP announcement heard on the wired adapter (nothing sent), or, with heard_via SNMP, the port a switch's \

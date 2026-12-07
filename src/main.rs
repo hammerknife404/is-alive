@@ -1284,6 +1284,7 @@ impl App {
     fn collect(&mut self) {
         let done = [
             ("Ping", self.ping.take_finished()),
+            (tools::mtu::TOOL, self.ping.mtu.take_finished()),
             ("Port Check", self.ports.take_finished()),
             ("Traceroute", self.trace.take_finished()),
             ("Speed Test", self.speed.take_finished()),
@@ -1377,6 +1378,11 @@ impl App {
     fn running(&self) -> Vec<(&'static str, String, String)> {
         [
             ("Ping", self.ping.running_since(), self.ping.output()),
+            (
+                tools::mtu::TOOL,
+                self.ping.mtu.running_since(),
+                self.ping.mtu.output(),
+            ),
             (
                 "Port Check",
                 self.ports.running_since(),

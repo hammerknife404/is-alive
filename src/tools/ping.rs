@@ -22,6 +22,9 @@ enum Mode {
     /// Wake-on-LAN: the box takes a MAC (or a name the site saw with one),
     /// and Start sends the magic packet instead of pinging.
     Wake,
+    /// Path MTU to the host (tools/mtu.rs): the largest packet that
+    /// reaches it whole. A run of its own, logged as "Path MTU".
+    Mtu,
 }
 
 /// What Wake wakes, in `mode`: in Wake, a typed MAC or a name the site saw
@@ -36,16 +39,16 @@ fn wake_target(
     let typed = wake_of(text, known, nets);
     match mode {
         Mode::Wake => typed.or_else(|| known_wake(text, known, nets)),
-        Mode::Icmp | Mode::Tcp => typed,
+        Mode::Icmp | Mode::Tcp | Mode::Mtu => typed,
     }
 }
 
-/// The mode after the box changed: typing a MAC turns ICMP or TCP into
-/// Wake, remembering which it was (`back`); once the box stops being a MAC
+/// The mode after the box changed: typing a MAC turns ICMP, TCP or MTU
+/// into Wake, remembering which it was (`back`); once the box stops being a MAC
 /// it goes back. Wake picked by hand stays Wake.
 fn auto_mode(mode: Mode, back: Option<Mode>, is_mac: bool) -> (Mode, Option<Mode>) {
     match (mode, back, is_mac) {
-        (Mode::Icmp | Mode::Tcp, _, true) => (Mode::Wake, Some(mode)),
+        (Mode::Icmp | Mode::Tcp | Mode::Mtu, _, true) => (Mode::Wake, Some(mode)),
         (Mode::Wake, Some(prev), false) => (prev, None),
         (m, b, _) => (m, b),
     }
@@ -191,6 +194,8 @@ pub struct PingTool {
     samples: VecDeque<Option<f64>>,
     stats: Stats,
     err: Option<String>,
+    /// MTU mode's run: its own job, lines and verdict.
+    pub mtu: crate::tools::mtu::Mtu,
 }
 
 impl Default for PingTool {
@@ -213,6 +218,7 @@ impl Default for PingTool {
             samples: VecDeque::new(),
             stats: Stats::default(),
             err: None,
+            mtu: Default::default(),
         }
     }
 }
@@ -221,7 +227,8 @@ impl PingTool {
     /// Drain worker messages. Called every frame so results stay current
     /// while another tab is shown.
     pub fn poll(&mut self) -> bool {
-        pump(&mut self.job, |ev| match ev {
+        let mtu = self.mtu.poll();
+        mtu | pump(&mut self.job, |ev| match ev {
             Ev::Resolved(ip) => self.target = Some(ip),
             Ev::Reply { ok, rtt, text, row } => {
                 let rtt = ok.then_some(rtt);
@@ -250,10 +257,10 @@ impl PingTool {
         // Wraps on a narrow window (docs/dev/ui-layout.md): TCP mode's Port box would
         // be cut off at 620 wide.
         ui.horizontal_wrapped(|ui| {
-            let hint = if self.mode == Mode::Wake {
-                "MAC to wake (IP after it to wait)"
-            } else {
-                "hostname, IP, or a MAC to wake"
+            let hint = match self.mode {
+                Mode::Wake => "MAC to wake (IP after it to wait)",
+                Mode::Mtu => "IPv4 host, e.g. one across the VPN",
+                _ => "hostname, IP, or a MAC to wake",
             };
             enter |= widgets::field(
                 ui,
@@ -271,9 +278,15 @@ impl PingTool {
             match act {
                 Action::Start => match wake {
                     Some(t) => self.wake(ui.ctx(), t),
+                    None if self.mode == Mode::Mtu => self.mtu.run(ui.ctx(), &self.host),
                     None => self.start(ui.ctx()),
                 },
-                Action::Stop => self.job.as_ref().map_or((), Job::stop),
+                Action::Stop => {
+                    if let Some(j) = &self.job {
+                        j.stop();
+                    }
+                    self.mtu.stop();
+                }
                 Action::None => {}
             }
             ui.separator();
@@ -283,6 +296,11 @@ impl PingTool {
                     .on_hover_text("A classic ping");
                 ui.selectable_value(&mut self.mode, Mode::Tcp, "TCP")
                     .on_hover_text("Times a connection to a port, for hosts that drop ICMP");
+                ui.selectable_value(&mut self.mode, Mode::Mtu, "MTU")
+                    .on_hover_text(
+                        "Path MTU: the largest packet that reaches the host whole. Use a host \
+                         across a VPN when ping works but RDP, file shares or Outlook hang.",
+                    );
                 ui.selectable_value(&mut self.mode, Mode::Wake, "Wake")
                     .on_hover_text(
                         "Wake-on-LAN: wakes a computer that's asleep or shut down. Type its MAC \
@@ -313,9 +331,17 @@ impl PingTool {
                 (Mode::Wake, None) => {
                     note(ui, "Type a MAC, or a name seen with one");
                 }
-                (Mode::Icmp, _) => {}
+                (Mode::Icmp | Mode::Mtu, _) => {}
             }
         });
+        // MTU mode: no options (its sizes and tries are fixed), its own
+        // run below.
+        if self.mode == Mode::Mtu {
+            widgets::error(ui, self.mtu.error());
+            ui.separator();
+            self.mtu.ui(ui);
+            return;
+        }
         let summary = self.summary();
         widgets::options(ui, "ping", &summary, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -494,6 +520,15 @@ impl PingTool {
         self.host = text.into();
     }
 
+    /// For the screenshot tour: MTU picked, a made-up finished run through
+    /// a VPN in it, nothing sent.
+    pub fn mtu_for_shots(&mut self) {
+        self.mode = Mode::Mtu;
+        self.wake_back = None;
+        self.host = "10.20.0.5".into();
+        self.mtu.sample_for_shots();
+    }
+
     /// For the screenshot tour: Wake picked by hand, `text` in the box,
     /// nothing sent.
     pub fn wake_for_shots(&mut self, text: &str) {
@@ -503,7 +538,7 @@ impl PingTool {
     }
 
     pub fn is_running(&self) -> bool {
-        self.job.is_some()
+        self.job.is_some() || self.mtu.is_running()
     }
 
     /// Why the last run stopped short, if it did.
@@ -513,8 +548,9 @@ impl PingTool {
 
     fn start(&mut self, ctx: &egui::Context) {
         // Wake never pings by itself here: with nothing to wake its button
-        // is greyed out, so Wake reaching this is ICMP's ping.
-        let mode = if self.mode == Mode::Wake {
+        // is greyed out, so Wake reaching this is ICMP's ping. MTU has its
+        // own run (`ui`).
+        let mode = if matches!(self.mode, Mode::Wake | Mode::Mtu) {
             Mode::Icmp
         } else {
             self.mode
@@ -621,7 +657,7 @@ impl PingTool {
                 seq += 1;
                 let t0 = Instant::now();
                 let ev = match mode {
-                    Mode::Icmp | Mode::Wake => icmp_line(ip, seq, size, timeout),
+                    Mode::Icmp | Mode::Wake | Mode::Mtu => icmp_line(ip, seq, size, timeout),
                     Mode::Tcp => tcp_line(SocketAddr::new(ip, port), seq, timeout),
                 };
                 tx.send(ev);

@@ -198,6 +198,7 @@ const FILE_MAX: u64 = 3 * MAX_BYTES as u64;
 pub(crate) const TOOLS: &[(&str, &[&str])] = &[
     ("Host info", crate::net::hostinfo::COLUMNS),
     ("Ping", crate::tools::ping::COLUMNS),
+    (crate::tools::mtu::TOOL, crate::tools::mtu::COLUMNS),
     ("Port Check", crate::tools::ports::COLUMNS),
     ("Traceroute", crate::tools::trace::COLUMNS),
     ("Speed Test", crate::tools::speed::COLUMNS),
@@ -399,9 +400,13 @@ fn aside(path: &Path) -> PathBuf {
 }
 
 /// A saved run's table, if it has its tool's columns and every row fits them.
+/// A table saved before the tool gained columns at the end (Port Check's
+/// `detail`) is read with those columns empty: its columns must be the
+/// first of the tool's, in order.
 fn table(r: &Value, columns: &'static [&'static str]) -> Option<Table> {
     let cols = r.get("columns")?.as_array()?;
-    if cols.len() != columns.len()
+    if cols.is_empty()
+        || cols.len() > columns.len()
         || cols
             .iter()
             .zip(columns)
@@ -415,11 +420,12 @@ fn table(r: &Value, columns: &'static [&'static str]) -> Option<Table> {
         .iter()
         .map(|row| {
             let cells = row.as_array()?;
-            (cells.len() == columns.len())
+            (cells.len() == cols.len())
                 .then(|| {
                     cells
                         .iter()
                         .map(|c| c.as_str().map(str::to_string))
+                        .chain((cols.len()..columns.len()).map(|_| Some(String::new())))
                         .collect()
                 })
                 .flatten()
@@ -987,6 +993,35 @@ mod tests {
         assert_eq!(csv_field("-1"), "-1");
         assert_eq!(csv_field("+5.5"), "+5.5");
         assert_eq!(csv_field("v=spf1 -all"), "v=spf1 -all");
+    }
+
+    #[test]
+    fn an_older_table_without_the_newer_columns_still_reads() {
+        // Port Check grew a trailing `detail` column; a run saved before
+        // that reads back with it empty, and a table whose columns aren't
+        // a leading part of the tool's still doesn't.
+        let cols = crate::tools::ports::COLUMNS;
+        let old = &cols[..cols.len() - 1];
+        let row: Vec<&str> = old.iter().map(|_| "x").collect();
+        let text = json!({
+            "format": FORMAT,
+            "runs": [
+                {"tool": "Port Check", "started": "a", "ended": "b", "text": "old",
+                 "columns": old, "rows": [row]},
+                {"tool": "Port Check", "started": "a", "ended": "b", "text": "odd",
+                 "columns": &cols[1..], "rows": [row]},
+                {"tool": "Port Check", "started": "a", "ended": "b", "text": "none",
+                 "columns": [], "rows": []},
+            ],
+        })
+        .to_string();
+        let log = Log::from_json(&text).unwrap();
+        let t = log.entries[0].table.as_ref().unwrap();
+        assert_eq!(t.columns, cols);
+        assert_eq!(t.rows[0].len(), cols.len());
+        assert_eq!(t.rows[0].last().unwrap(), "");
+        assert!(log.entries[1].table.is_none());
+        assert!(log.entries[2].table.is_none());
     }
 
     #[test]

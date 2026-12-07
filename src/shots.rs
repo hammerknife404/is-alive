@@ -252,6 +252,14 @@ const SCENES: &[Scene] = &[
         },
         |a| over(a.ports.is_running(), a.ports.error()),
     ),
+    // A made-up Firewall / VPN run: IKE answered on 500/udp, the other
+    // VPN ports silent or closed. Nothing is sent.
+    scene(
+        "port-check-vpn",
+        Tab::Ports,
+        |a, _| a.ports.sample_for_shots(),
+        at_once,
+    ),
     // A MAC and its IP typed: the button reads Wake & wait. Nothing is
     // sent; the tour never wakes anything.
     scene(
@@ -269,6 +277,14 @@ const SCENES: &[Scene] = &[
             a.sweep.sample_for_shots();
             a.ping.wake_for_shots("FRONTDESK-PC");
         },
+        at_once,
+    ),
+    // MTU picked, a made-up finished run to a host across a VPN: a black
+    // hole inside the tunnel. Nothing is sent.
+    scene(
+        "ping-mtu",
+        Tab::Ping,
+        |a, _| a.ping.mtu_for_shots(),
         at_once,
     ),
     scene("traceroute", Tab::Trace, nothing, at_once),
