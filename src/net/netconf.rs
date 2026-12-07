@@ -49,6 +49,43 @@ pub struct Route {
     pub gateway: Ipv4Addr,
 }
 
+/// A VPN adapter that's up with an IPv4 address, and the networks routed
+/// through it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Vpn {
+    /// Its name: `wg0`, or Windows' friendly name ("Ethernet 3").
+    pub name: String,
+    /// Its driver's description on Windows ("TAP-Windows Adapter V9").
+    pub desc: String,
+    /// The networks routed through it, from the main routing table: a
+    /// split tunnel's. Not its default route (the internet's), host routes,
+    /// multicast or broadcast. Linux VPNs that keep their routes in a table
+    /// of their own (WireGuard's wg-quick, Tailscale) list none here.
+    pub networks: Vec<(Ipv4Addr, u8)>,
+}
+
+impl Vpn {
+    /// "wg0", or Windows' "Ethernet 3 (TAP-Windows Adapter V9)".
+    pub fn label(&self) -> String {
+        label(&self.name, &self.desc)
+    }
+}
+
+/// An adapter's name, with its driver's description when it says more.
+pub fn label(name: &str, desc: &str) -> String {
+    if desc.is_empty() || desc.eq_ignore_ascii_case(name) {
+        name.to_string()
+    } else {
+        format!("{name} ({desc})")
+    }
+}
+
+/// A route that says where a split tunnel goes: a network (not the
+/// default route, a single host, multicast or broadcast).
+pub(crate) fn routed(dest: Ipv4Addr, prefix: u8) -> bool {
+    (1..=31).contains(&prefix) && !dest.is_multicast() && !dest.is_broadcast()
+}
+
 /// Every adapter that's up with a default gateway, from the routing table
 /// (Linux) or the adapters' own list (Windows): read, nothing sent.
 #[cfg(target_os = "linux")]
@@ -60,15 +97,9 @@ pub fn gateways() -> Vec<Route> {
         .into_iter()
         .map(|(name, gateway)| {
             let sys = std::path::Path::new("/sys/class/net").join(&name);
-            let kind: u32 = std::fs::read_to_string(sys.join("type"))
-                .ok()
-                .and_then(|t| t.trim().parse().ok())
-                .unwrap_or(1);
             Route {
                 wifi: sys.join("wireless").exists() || sys.join("phy80211").exists(),
-                vpn: vpn_like(&name, "")
-                    || sys.join("tun_flags").exists()
-                    || matches!(kind, 65534 | 512 | 768 | 769 | 776 | 778),
+                vpn: linux_vpn(&name),
                 name: super::sanitize(&name),
                 gateway,
             }
@@ -96,6 +127,36 @@ pub(crate) fn parse_default_routes(table: &str) -> Vec<(String, Ipv4Addr)> {
             continue;
         }
         out.push((f[0].to_string(), Ipv4Addr::from(gw.to_le_bytes())));
+    }
+    out
+}
+
+/// /proc/net/route's networks a split tunnel names (see `routed`):
+/// (interface, network, prefix length), in the table's order.
+#[cfg(any(target_os = "linux", test))]
+pub(crate) fn parse_routes(table: &str) -> Vec<(String, Ipv4Addr, u8)> {
+    let mut out = Vec::new();
+    for l in table.lines().skip(1) {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        // Iface Destination Gateway Flags RefCnt Use Metric Mask …
+        if f.len() < 8 {
+            continue;
+        }
+        let hex = |v: &str| u32::from_str_radix(v, 16).ok();
+        let (Some(dest), Some(flags), Some(mask)) = (hex(f[1]), hex(f[3]), hex(f[7])) else {
+            continue;
+        };
+        // In the table's own byte order, like the gateway.
+        let mask = u32::from(Ipv4Addr::from(mask.to_le_bytes()));
+        // RTF_UP, and a mask with no holes in it.
+        if flags & 0x1 == 0 || mask.leading_ones() != mask.count_ones() {
+            continue;
+        }
+        let dest = Ipv4Addr::from(dest.to_le_bytes());
+        let prefix = mask.count_ones() as u8;
+        if routed(dest, prefix) && out.len() < 256 {
+            out.push((f[0].to_string(), dest, prefix));
+        }
     }
     out
 }
@@ -297,22 +358,68 @@ pub fn adapter_to(dest: Ipv4Addr) -> Option<Adapter> {
     let mtu = std::fs::read_to_string(sys.join("mtu"))
         .ok()
         .and_then(|m| m.trim().parse().ok());
-    // A tun device (most VPN clients) has tun_flags; ARPHRD_NONE (65534)
-    // and PPP (512) are point-to-point links with no MAC.
-    let kind: u32 = std::fs::read_to_string(sys.join("type"))
-        .ok()
-        .and_then(|t| t.trim().parse().ok())
-        .unwrap_or(1);
-    let vpn = vpn_like(&name, "")
-        || sys.join("tun_flags").exists()
-        || matches!(kind, 65534 | 512 | 768 | 769 | 776 | 778);
     Some(Adapter {
         wifi: sys.join("wireless").exists() || sys.join("phy80211").exists(),
-        vpn,
+        vpn: linux_vpn(&name),
         mtu,
         name: super::sanitize(&name),
         ..Default::default()
     })
+}
+
+/// Whether the interface is a VPN's: its name, or what it is. A tun device
+/// (most VPN clients) has tun_flags; ARPHRD_NONE (65534) and PPP (512) are
+/// point-to-point links with no MAC, 768-778 IP-in-IP, GRE and the like.
+#[cfg(target_os = "linux")]
+fn linux_vpn(name: &str) -> bool {
+    let sys = std::path::Path::new("/sys/class/net").join(name);
+    let kind: u32 = std::fs::read_to_string(sys.join("type"))
+        .ok()
+        .and_then(|t| t.trim().parse().ok())
+        .unwrap_or(1);
+    vpn_like(name, "")
+        || sys.join("tun_flags").exists()
+        || matches!(kind, 65534 | 512 | 768 | 769 | 776 | 778)
+}
+
+/// The VPN adapters that are up (IFF_UP) with an IPv4 address, each with
+/// the networks the main routing table sends through it. Read, nothing
+/// sent.
+#[cfg(target_os = "linux")]
+pub fn vpns() -> Vec<Vpn> {
+    let Ok(addrs) = if_addrs::get_if_addrs() else {
+        return Vec::new();
+    };
+    let routes = std::fs::read_to_string("/proc/net/route")
+        .map(|t| parse_routes(&t))
+        .unwrap_or_default();
+    let mut names: Vec<String> = Vec::new();
+    for i in addrs {
+        if matches!(i.addr, if_addrs::IfAddr::V4(_)) && !i.is_loopback() && !names.contains(&i.name)
+        {
+            names.push(i.name);
+        }
+    }
+    names
+        .into_iter()
+        .filter(|n| {
+            let flags = std::fs::read_to_string(format!("/sys/class/net/{n}/flags"))
+                .ok()
+                .and_then(|f| u32::from_str_radix(f.trim().trim_start_matches("0x"), 16).ok())
+                .unwrap_or(0);
+            flags & 0x1 != 0 && linux_vpn(n)
+        })
+        .take(16)
+        .map(|n| Vpn {
+            networks: routes
+                .iter()
+                .filter(|r| r.0 == n)
+                .map(|r| (r.1, r.2))
+                .collect(),
+            name: super::sanitize(&n),
+            desc: String::new(),
+        })
+        .collect()
 }
 
 /// The physical Ethernet adapters: ARPHRD_ETHER, backed by a device (not a
@@ -659,6 +766,79 @@ mod win {
         out
     }
 
+    /// The VPN adapters that are up with an IPv4 address, each with the
+    /// networks the routing table sends through it.
+    pub fn vpns() -> Vec<super::Vpn> {
+        let routes = routes();
+        let mut out = Vec::new();
+        each_adapter(|ad| {
+            if ad.OperStatus != 1 || out.len() >= 16 {
+                return;
+            }
+            let name = unsafe { wide(ad.FriendlyName) };
+            let desc = unsafe { wide(ad.Description) };
+            // Teredo and IP-HTTPS are tunnels too, IPv6 only: not a VPN to
+            // report.
+            if !(VIRTUAL_TYPES.contains(&ad.IfType) || super::vpn_like(&name, &desc)) || !has_v4(ad)
+            {
+                return;
+            }
+            let luid = unsafe { ad.Luid.Value };
+            out.push(super::Vpn {
+                name: crate::net::sanitize(&name),
+                desc: crate::net::sanitize(&desc),
+                networks: routes
+                    .iter()
+                    .filter(|r| r.0 == luid)
+                    .map(|r| (r.1, r.2))
+                    .collect(),
+            });
+        });
+        out
+    }
+
+    /// Whether the adapter holds an IPv4 address.
+    fn has_v4(ad: &IP_ADAPTER_ADDRESSES_LH) -> bool {
+        let mut u = ad.FirstUnicastAddress;
+        while !u.is_null() {
+            let ua = unsafe { &*u };
+            if matches!(unsafe { addr(&ua.Address) }, Some(IpAddr::V4(_))) {
+                return true;
+            }
+            u = ua.Next;
+        }
+        false
+    }
+
+    /// The IPv4 routing table's networks (see `routed`): (the adapter's
+    /// LUID, network, prefix length).
+    fn routes() -> Vec<(u64, Ipv4Addr, u8)> {
+        use windows_sys::Win32::NetworkManagement::IpHelper::{
+            FreeMibTable, GetIpForwardTable2, MIB_IPFORWARD_TABLE2,
+        };
+        let mut table: *mut MIB_IPFORWARD_TABLE2 = std::ptr::null_mut();
+        if unsafe { GetIpForwardTable2(AF_INET, &mut table) } != 0 || table.is_null() {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        unsafe {
+            let n = ((*table).NumEntries as usize).min(4096);
+            let rows = std::slice::from_raw_parts((*table).Table.as_ptr(), n);
+            for r in rows {
+                let p = &r.DestinationPrefix;
+                if p.Prefix.si_family != AF_INET {
+                    continue;
+                }
+                let dest = Ipv4Addr::from(p.Prefix.Ipv4.sin_addr.S_un.S_addr.to_ne_bytes());
+                if super::routed(dest, p.PrefixLength) {
+                    out.push((r.InterfaceLuid.Value, dest, p.PrefixLength));
+                }
+            }
+            FreeMibTable(table.cast());
+        }
+        out
+    }
+
     /// Whether Windows calls the adapter a hardware interface (MIB_IF_ROW2's
     /// HardwareInterface, bit 0 of its flags); None if it can't be read.
     fn hardware_interface(ad: &IP_ADAPTER_ADDRESSES_LH) -> Option<bool> {
@@ -792,11 +972,16 @@ mod win {
 }
 
 #[cfg(windows)]
-pub use win::{adapter_to, gateways, read, wired};
+pub use win::{adapter_to, gateways, read, vpns, wired};
 
 #[cfg(not(any(windows, target_os = "linux")))]
 pub fn adapter_to(_: Ipv4Addr) -> Option<Adapter> {
     None
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub fn vpns() -> Vec<Vpn> {
+    Vec::new()
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
@@ -832,6 +1017,46 @@ eth0\t00000000\t020200C0\t0003\t0\t0\t200\t00000000\t0\t0\t0\n";
                 ("wlan0".to_string(), "192.168.1.1".parse().unwrap()),
             ]
         );
+    }
+
+    #[test]
+    fn a_split_tunnels_networks_are_read_from_the_table() {
+        // wg0 carries 10.20.0.0/16 and 172.16.5.0/24; the default route,
+        // the VPN server's host route, multicast and a down route don't
+        // say where the tunnel goes.
+        let table = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT\n\
+eth0\t00000000\t010200C0\t0003\t0\t0\t100\t00000000\t0\t0\t0\n\
+eth0\t000200C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0\n\
+eth0\t0A6433C6\t010200C0\t0007\t0\t0\t0\tFFFFFFFF\t0\t0\t0\n\
+wg0\t0000140A\t00000000\t0001\t0\t0\t0\t0000FFFF\t0\t0\t0\n\
+wg0\t000510AC\t0100140A\t0003\t0\t0\t0\t00FFFFFF\t0\t0\t0\n\
+wg0\t000000E0\t00000000\t0001\t0\t0\t0\t000000F0\t0\t0\t0\n\
+wg0\t0000A8C0\t00000000\t0000\t0\t0\t0\t0000FFFF\t0\t0\t0\n\
+wg0\t0000A8C0\t00000000\t0001\t0\t0\t0\t00FF00FF\t0\t0\t0\n";
+        let wg: Vec<(Ipv4Addr, u8)> = parse_routes(table)
+            .into_iter()
+            .filter(|r| r.0 == "wg0")
+            .map(|r| (r.1, r.2))
+            .collect();
+        assert_eq!(
+            wg,
+            vec![
+                ("10.20.0.0".parse().unwrap(), 16),
+                ("172.16.5.0".parse().unwrap(), 24),
+            ]
+        );
+        assert!(
+            parse_routes(table)
+                .iter()
+                .any(|r| r.0 == "eth0" && r.2 == 24)
+        );
+        let v = Vpn {
+            name: "Ethernet 3".into(),
+            desc: "TAP-Windows Adapter V9".into(),
+            networks: Vec::new(),
+        };
+        assert_eq!(v.label(), "Ethernet 3 (TAP-Windows Adapter V9)");
+        assert_eq!(label("wg0", ""), "wg0");
     }
 
     #[test]

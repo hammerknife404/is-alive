@@ -17,6 +17,7 @@ CSV export uses each tool's own columns, one row per result, with the run's star
 | Advanced | domain, resolver, section, check, check_status, kind (finding/record), status, text |
 | Host info | field, value (with `dhcp_server`, `lease_obtained`, `lease_expires`, `dns_servers`, `dns_suffix`) |
 | Network checks | check, status, detail |
+| Path MTU | target, status, largest, detail (one row, from Ping's **MTU** mode; *largest* is the largest packet through, in bytes) |
 | Switch port | field, value: switch, port, port_description, vlan, voice_vlan, vlan_names, management, poe, model, chassis_id, protocol, heard_via, adapter (from **Which port?** in the status bar); or result and detail when nothing named the port |
 | Wi-Fi scan | ssid, bssid, band, channel, signal_dbm, signal_pct, connected (one row per access point, from **Scan Wi-Fi** on a Network checks run) |
 | Domain join | section, field, value (the first rows: `join`, `kind` and `domain`) |

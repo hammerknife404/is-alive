@@ -1,7 +1,8 @@
 //! Network checks, run by Full scan: whether a captive portal answers in
 //! the internet's place, whether HTTPS is inspected on the way out,
 //! whether more than one adapter has a default gateway (wired and Wi-Fi to
-//! different ones: a way round the firewall),
+//! different ones: a way round the firewall), whether a VPN is up and the
+//! internet goes through it (then the rest measures the VPN, not the site),
 //! whether this computer's clock is right, the path MTU to the internet,
 //! and a Wi-Fi snapshot with the access points nearby when the way out is
 //! Wi-Fi. No tab of its own: the run is logged to Results like the others.
@@ -81,15 +82,17 @@ impl NetCheck {
             // Two ways out (wired and Wi-Fi to different gateways): read
             // from the adapters, nothing sent.
             tx.send(checks::judge_gateways(&netconf::gateways()));
+            // A VPN, and whether the internet goes through it: read too.
+            let route = netconf::adapter_to(pmtu::TARGET);
+            tx.send(checks::judge_vpn(route.as_ref(), &netconf::vpns()));
             if tx.cancelled() {
                 return;
             }
             // The clock, the path MTU (a few seconds: retries) and the
             // Wi-Fi snapshot at once, reported in that order.
-            let route = netconf::adapter_to(pmtu::TARGET);
             std::thread::scope(|s| {
                 let stop = || tx.cancelled();
-                let mtu = s.spawn(move || pmtu::measure(&stop));
+                let mtu = s.spawn(move || pmtu::measure(pmtu::INTERNET, &stop, &mut |_, _| {}));
                 // The list of access points the system already has: no scan.
                 let air = route
                     .as_ref()
@@ -100,7 +103,7 @@ impl NetCheck {
                 tx.send(checks::judge_clock(off.as_ref(), source.as_deref()));
                 let vpn = route.as_ref().filter(|a| a.vpn).map(|a| a.name.as_str());
                 if let Ok((base, sizes)) = mtu.join() {
-                    tx.send(pmtu::judge(&base, &sizes, vpn));
+                    tx.send(pmtu::judge(pmtu::INTERNET, &base, &sizes, vpn));
                 }
                 if let (Some(h), Some(a)) = (air, &route)
                     && let Ok((w, near)) = h.join()
@@ -254,6 +257,7 @@ pub fn sample_for_shots() -> (String, String, Option<Table>) {
         scanned: false,
     });
     let sizes = pmtu::search(
+        pmtu::LOW,
         |s| {
             if s > 1492 {
                 pmtu::Probe::TooBig {
@@ -269,7 +273,18 @@ pub fn sample_for_shots() -> (String, String, Option<Table>) {
     let mut t = NetCheck {
         run_started: Some(log::now()),
         items: vec![
-            pmtu::judge(&pmtu::Probe::Through, &sizes, None),
+            checks::judge_vpn(
+                Some(&netconf::Adapter {
+                    name: "Wi-Fi".into(),
+                    ..Default::default()
+                }),
+                &[netconf::Vpn {
+                    name: "wg0".into(),
+                    desc: String::new(),
+                    networks: vec![("10.20.0.0".parse().expect("an address"), 16)],
+                }],
+            ),
+            pmtu::judge(pmtu::INTERNET, &pmtu::Probe::Through, &sizes, None),
             wifi::judge(&wifi::Wifi::Connected(here.clone()), "Wi-Fi"),
             wifi::judge_nearby(&near, Some(&here)),
         ],
@@ -338,6 +353,7 @@ pub fn summary(rows: &[Vec<String>]) -> String {
             ("Captive portal", _) => "captive portal".to_string(),
             ("HTTPS inspection", _) => "HTTPS inspected".to_string(),
             ("Path MTU", _) => "MTU black hole".to_string(),
+            ("VPN", _) => "through a VPN".to_string(),
             ("Wi-Fi", _) if r.get(2).is_some_and(|d| d.contains("weak:")) => {
                 "weak Wi-Fi".to_string()
             }
@@ -402,6 +418,11 @@ mod tests {
                 row("Path MTU", "warn")
             ]),
             "captive portal · MTU black hole"
+        );
+        // A full tunnel: the run measured the VPN.
+        assert_eq!(
+            summary(&[row("VPN", "warn"), row("Clock", "ok")]),
+            "through a VPN"
         );
         let wifi = |d: &str| vec!["Wi-Fi".to_string(), "warn".into(), d.to_string()];
         assert_eq!(

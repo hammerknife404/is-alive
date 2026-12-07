@@ -198,6 +198,7 @@ const FILE_MAX: u64 = 3 * MAX_BYTES as u64;
 pub(crate) const TOOLS: &[(&str, &[&str])] = &[
     ("Host info", crate::net::hostinfo::COLUMNS),
     ("Ping", crate::tools::ping::COLUMNS),
+    (crate::tools::mtu::TOOL, crate::tools::mtu::COLUMNS),
     ("Port Check", crate::tools::ports::COLUMNS),
     ("Traceroute", crate::tools::trace::COLUMNS),
     ("Speed Test", crate::tools::speed::COLUMNS),

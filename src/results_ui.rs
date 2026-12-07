@@ -69,6 +69,7 @@ pub fn summarise(e: &log::Entry) -> String {
         "Traceroute" => plural(t.rows.len(), "hop", "hops"),
         "Subnet Sweep" => format!("{} alive", t.rows.len()),
         "Network checks" => crate::tools::netcheck::summary(&t.rows),
+        crate::tools::mtu::TOOL => crate::tools::mtu::summary(&t.rows),
         crate::tools::netcheck::SCAN => crate::tools::netcheck::scan_summary(&t.rows),
         crate::tools::whichport::TOOL => crate::tools::whichport::summary(&t.rows),
         // "2 of 5 in Active Directory".

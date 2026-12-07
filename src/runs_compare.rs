@@ -90,6 +90,8 @@ fn spec(tool: &str) -> Option<Spec> {
         "Lookup" => s(&["lookup", "source", "type", "value"], &[]),
         "Domain Health" => s(&["section", "check", "kind"], &["status", "text"]),
         "Network checks" => s(&["check"], &["status"]),
+        // A different largest packet, or the black hole gone or back.
+        crate::tools::mtu::TOOL => s(&["target"], &["status", "largest"]),
         // Access points new, gone or moved; signal changes every time.
         crate::tools::netcheck::SCAN => s(&["bssid"], &["ssid", "channel"]),
         // A different switch, port or VLAN: plugged in somewhere else.

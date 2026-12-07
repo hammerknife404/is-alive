@@ -197,7 +197,23 @@ the is-alive app, made on the technician's machine. Read `manifest.json` first:
   hole and a finding. Its `detail` names the exact largest packet that
   passed between 1400 and 1500 bytes (*1492 bytes is the largest packet
   that passes (1493 doesn't)*); *nothing from 1400 bytes up* means the
-  path is under 1400, not that it was unmeasured. `Wi-Fi` is one snapshot of the network the scanner
+  path is under 1400, not that it was unmeasured. `VPN` says whether the
+  scanner was on a VPN: `ok` is *No VPN is connected* or *Split tunnel*
+  (a VPN was up but the internet went out locally; *Through wg0: …* lists
+  the networks routed through it, the far side's subnets: name them on the
+  VPN or tunnel link, never as this site's LANs). `warn` is *Full tunnel*:
+  the internet went out through the VPN, so that run's `HTTPS inspection`
+  and `Path MTU`, a Speed Test, the traceroute and the public address of
+  the same visit describe the VPN's far end, not the site's internet: say
+  so rather than reporting them, and don't use that traceroute to say
+  which WAN the LAN leaves by. The VPN is as often the technician's own as
+  the site's, so it's context, not a device to draw, unless the configs
+  show the site's own tunnel. A `Path MTU` run (a tool of its own, from
+  Ping's MTU mode) is the same measurement to one host (`target`), often
+  across a VPN or site-to-site tunnel, from 1280 bytes up: `largest` is
+  the largest packet that got through, in bytes; `warn` is a black hole
+  on the way to that host, a finding on the tunnel or link to it with the
+  MTU and TCP MSS its `detail` names; `ok` is healthy. `Wi-Fi` is one snapshot of the network the scanner
   was on: its `detail` names the SSID, the access point's BSSID, band,
   channel and its width, signal and the link's Tx/Rx rates. The BSSID is that access point's radio MAC: match it
   to an AP in the configs or inventory to say which AP the technician was

@@ -271,6 +271,14 @@ const SCENES: &[Scene] = &[
         },
         at_once,
     ),
+    // MTU picked, a made-up finished run to a host across a VPN: a black
+    // hole inside the tunnel. Nothing is sent.
+    scene(
+        "ping-mtu",
+        Tab::Ping,
+        |a, _| a.ping.mtu_for_shots(),
+        at_once,
+    ),
     scene("traceroute", Tab::Trace, nothing, at_once),
     scene(
         "subnet-sweep",
