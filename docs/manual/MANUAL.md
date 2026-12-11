@@ -414,13 +414,13 @@ How to read it:
 | Control | What it does |
 |---|---|
 | **Host** | The device's name or address |
-| **Ports** | A list and/or ranges: `22,80,443,8000-8100`. `U:` before a port or range makes it UDP: `443,U:500,U:4500` checks TCP 443 and UDP 500 and 4500 (see *VPN endpoints (UDP)* below) |
+| **Ports** | A list and/or ranges: `22,80,443,8000-8100`. `U:` before a port or range makes it UDP: `443,U:500,U:4500` checks TCP 443 and UDP 500 and 4500 (see *VPN endpoints (UDP)* below). On the **Host** row after **▶ Start** when the window has room (1100 points wide and up), on a row of its own under **Host** when it hasn't. Enter here starts the run too |
 | **Presets ▾** | Ready-made lists (below); hover one to see its ports |
-| **Timeout** | How long to wait for each port (default 1500 ms) |
+| **Timeout** | (Under **Options**, like the rest of this table) How long to wait for each port (default 1500 ms) |
 | **Speed** | How fast to probe: **Gentle**, **Normal** (default), **Fast**, **Unthrottled**. The two numbers beside it are the rate (probes per second, 0 = no limit) and how many run at once; change them by hand for *Custom* |
-| **Show closed/filtered** | List every port, not just the open ones |
+| **Show closed/filtered** | List every port, not just the open ones. When nothing is open, the empty table has a **Show closed/filtered** button that turns it on |
 | **Prefer IPv6** | Use the device's IPv6 address when it has both |
-| **Certificates** | Read the TLS certificate on each open port that speaks TLS (on by default; see *Certificates* below) |
+| **Certificates** | Read the TLS certificate on each open port that speaks TLS (on by default; see *Certificates* below). Folded, its chip reads *certificates* or *no certificates* |
 
 **Presets:**
 
@@ -459,7 +459,7 @@ A UDP port shows as `500/udp` and reads differently, because UDP has no handshak
 
 The VPN ports (500, 4500, 1194, 51820 over UDP) are always listed, closed or not, since their silence is the answer you came for.
 
-The status row counts **open** ports and how many were scanned; a progress bar shows rate and time left while it runs.
+The status row counts **open** ports and how many were checked; a progress bar shows rate and time left while it runs. A check started from elsewhere (Full scan, a Sweep or Map card, Results' **Run again**) checks the **Common** ports and leaves the **Ports** box as you typed it: the status row then ends with *· Common ports* (hover it for the list). In the table, text reads from the left and the numbers (**Port**, **Time**) line up on the right.
 
 ### Certificates
 

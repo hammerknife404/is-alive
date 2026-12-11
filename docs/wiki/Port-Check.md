@@ -12,7 +12,7 @@ The **Firewall / VPN** preset adds UDP 500, 4500, 1194 and 51820. On those ports
 
 **closed** is an ICMP port unreachable (nothing listens); **no answer** is silence (open and ignoring you, or filtered: UDP can't tell). Each UDP port gets two tries. The VPN ports are always listed, closed or not. The far firewall logs the IKE probe as an unfinished negotiation.
 
-Like every tab: the run bar (the main field first, **▶ Start** right after it), the other settings folded under **Options** with their values shown as chips, a status row under it with what the run found on the left and **Copy** / **Save…** on the right, and a short explanation of what to do before the first run. Enter in the main field starts a run; Esc stops it.
+Like every tab: the run bar (the main field first, **▶ Start** right after it), the other settings folded under **Options** with their values shown as chips, a status row under it with what the run found on the left and **Copy** / **Save…** on the right, and a short explanation of what to do before the first run. Enter in the main field starts a run; Esc stops it. **Ports** and **Presets ▾** sit on the Host row after **▶ Start** when the window has room (1100 points and up), else on a row of their own. The **Certificates** chip reads *no certificates* when it's off. With nothing open, the table offers **Show closed/filtered**. A check started from elsewhere (Full scan, a card, **Run again**) checks **Common** and leaves the Ports box as typed; the status row ends with *· Common ports* to say so.
 
 ## Scan speed
 
