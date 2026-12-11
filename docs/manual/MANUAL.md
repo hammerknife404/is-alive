@@ -234,9 +234,9 @@ On a window under 1100 points wide the words *LAN*, *Gateway*, *Port*, *Domain* 
 
 ### Which port am I on?
 
-A managed switch announces itself on every port every 30 to 60 seconds: its name, which port this is, the port's VLANs and the switch's management address. **Which port am I on?** listens for that, so you don't have to trace a cable to find the drop. Click **Port** (or **Which port?**) in the status bar, then **Listen**.
+A managed switch announces itself on every port every 30 to 60 seconds: its name, which port this is, the port's VLANs and the switch's management address. **Which port am I on?** listens for that, so you don't have to trace a cable to find the drop. Click **Port** (or **Which port?**) in the status bar, then **▶ Listen**.
 
-- **It only listens.** Nothing is sent: it waits for the switch's own **LLDP** or **CDP** announcement on the wired adapter (the one with this computer's LAN address, else the first with a link), for up to 65 seconds, and stops at the first one heard. A countdown shows how long is left; **Stop** ends it. It isn't a running test, so a Full scan can run meanwhile.
+- **It only listens.** Nothing is sent: it waits for the switch's own **LLDP** or **CDP** announcement on the wired adapter (the one with this computer's LAN address, else the first with a link), for up to 65 seconds, and stops at the first one heard. A countdown shows how long is left; **■ Stop** ends it. It isn't a running test, so a Full scan can run meanwhile.
 - **Plug in a cable.** Wi-Fi never carries these announcements. With no wired adapter, or one with no link (no light on the port: a dead drop or a port that's shut down), it says so straight away. It still works on a drop that gave no address, since the switch announces itself on the wire either way.
 - **What you see:**
 
@@ -247,16 +247,16 @@ A managed switch announces itself on every port every 30 to 60 seconds: its name
 | **Port desc.** | The port's description, often the patch-panel or room label |
 | **VLAN** / **Voice VLAN** | The port's untagged VLAN, and the voice VLAN a phone on it would use |
 | **VLAN names** | The VLANs the switch named on the port (*20 Staff, 30 Voice*) |
-| **Management** | The switch's management address: what to browse to, or ask over SNMP |
+| **Management** | The switch's management address: what to browse to (**Web** beside it opens it in the browser, over https), or ask over SNMP |
 | **PoE** | What the switch says about power on the port (*class 4, 25.5 W allocated*) |
 | **Model** | The switch's description or platform |
 | **Chassis ID** | The switch's own ID, often its MAC |
 
-  Under them, how it was heard (*Heard over LLDP on eth0 (raw socket) after 23 s*). Each line copies from its right-click menu.
+  Under them, how it was heard (*Heard over LLDP on eth0 (raw socket) after 23 s*). Each line copies from its right-click menu. An attempt that named no port says why in place of the lines: amber for what the wire or switch said (nothing heard, no wired link), red for what kept it from listening or asking, plain grey when you stopped it.
 - **Every attempt is logged** as a **Switch port** run in [Results](#16-results), nothing-heard ones too, with the reason. If the cable comes out mid-listen it says the capture broke off, not that the switch is silent. The newest one that named a port is what the status bar shows for the site (hover it for when it was heard, perhaps on an earlier visit; listening again with nothing heard, or no wired link, clears it), and what the [Claude Handoff](#19-claude-handoff)'s inventory records as where the scanner was plugged in, so the map can draw it.
 - **How it listens.** On **Windows** through **Npcap**, the capture driver Wireshark uses, if it's installed (is-alive loads it from Windows' own `System32\Npcap` folder when you press Listen, and doesn't need it otherwise). The capture isn't promiscuous: the adapter still ignores frames meant for other computers. The one change is that while the capture is open, Npcap lets all *multicast* frames through to it (its *all multicast* receive filter), because an adapter otherwise drops multicast to addresses nothing on the computer asked for, and the switch's announcement goes to one of those. That lasts only for the listen: when it ends (at the first announcement, after 65 seconds, or on Stop) is-alive sets the filter back before closing the capture, and Npcap drops it with the capture anyway; nothing about the adapter is saved. If Npcap was installed to let only administrators capture, it says so: run is-alive as administrator, or reinstall Npcap without that option. On **Linux** with a raw socket when is-alive has the *CAP_NET_RAW* capability (or runs with sudo); otherwise, if **lldpd** or **systemd-networkd** is already running, it reads what they heard (`lldpcli`, `networkctl lldp`). When none of these can, it says what would make it work: run is-alive with sudo, or give it the capability. It never suggests installing or starting lldpd, which would announce this computer to every switch it's plugged into.
 - **Nothing heard** after 65 seconds means the switch doesn't announce: unmanaged switches never do, and a managed one can have LLDP and CDP turned off. That isn't a fault.
-- **Ask the switch over SNMP.** After an attempt that didn't name the port, type the address of a switch you know and press **Ask**: it asks that switch (UDP 161, with the community from the [SNMP section](#reading-a-device-over-snmp)) which of its ports has this computer's wired MAC in its forwarding table (BRIDGE-MIB, then Q-BRIDGE). It asks for that one MAC, never for the whole table. If the answer is the switch's uplink to another switch, ask that one next. Logged as a Switch port run too.
+- **Ask the switch over SNMP.** After an attempt that didn't name the port, type the address of a switch you know (the management address heard earlier at this site is filled in for you) and press **▶ Ask** or Enter: it asks that switch (UDP 161, with the community from the [SNMP section](#reading-a-device-over-snmp)) which of its ports has this computer's wired MAC in its forwarding table (BRIDGE-MIB, then Q-BRIDGE). It asks for that one MAC, never for the whole table. If the answer is the switch's uplink to another switch, ask that one next. Logged as a Switch port run too.
 
 ### Full scan
 
