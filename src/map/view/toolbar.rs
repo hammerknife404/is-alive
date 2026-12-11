@@ -316,9 +316,7 @@ impl MapView {
             act = act.take().or(self.more_menu(ui, src, empty));
         })
         .response
-        .on_hover_text(
-            "Open, Clients, Re-layout, Reload, Compare, Examples, Saved maps, Clear map",
-        );
+        .on_hover_text(self.more_tip(empty));
         act
     }
 
@@ -434,7 +432,9 @@ impl MapView {
     fn more_menu(&mut self, ui: &mut Ui, src: &Sources, empty: bool) -> Option<Action> {
         ui.set_min_width(220.0);
         let mut act = None;
-        // Beside a floating inspector on the smallest windows.
+        // What doesn't fit on the toolbar on the smallest windows: Layers
+        // and Legend beside a floating inspector, and Sweep.
+        let folded = self.controls_in_menu || (self.scan_in_menu && !empty);
         if self.controls_in_menu {
             if ui
                 .add(egui::Button::selectable(self.side, "Layers"))
@@ -452,16 +452,16 @@ impl MapView {
                 self.legend = !self.legend;
                 ui.close();
             }
+        }
+        if self.scan_in_menu && !empty && self.scan_button(ui, src) {
+            act = Some(Action::Sweep);
+            ui.close();
+        }
+        if folded {
             ui.separator();
         }
-        if self.scan_in_menu && !empty {
-            if self.scan_button(ui, src) {
-                act = Some(Action::Sweep);
-                ui.close();
-            }
-            ui.separator();
-        }
-        // Backups, exports and maps, from here: the Map stays and redraws.
+        // Files: backups, exports and maps from here (the Map stays and
+        // redraws), the map as a file, and the saved maps.
         if ui
             .add_enabled(!src.export.picking(), egui::Button::new("Open…"))
             .on_hover_text(OPEN_TIP)
@@ -471,40 +471,6 @@ impl MapView {
             act = Some(Action::Open);
             ui.close();
         }
-        ui.separator();
-        self.clients_menu(ui, src, empty);
-        ui.separator();
-        let moved = !self.placed.is_empty() || !self.shifted.is_empty();
-        if ui
-            .add_enabled(moved, egui::Button::new("Re-layout"))
-            .on_hover_text("Put dragged cards and boxes back where the layout had them")
-            .on_disabled_hover_text("Nothing was dragged")
-            .clicked()
-        {
-            self.relayout_all();
-            self.fit_next = true;
-            ui.close();
-        }
-        if ui
-            .add_enabled(!empty && self.frozen.is_none(), egui::Button::new("Reload"))
-            .on_hover_text(
-                "Read the map's files again and rebuild it, keeping pins and the selection. \
-                 (It already updates by itself as a sweep finds hosts or a file is loaded.)",
-            )
-            .on_disabled_hover_text(if empty {
-                NOTHING_YET
-            } else {
-                "A saved map doesn't change with the files: Live has the map they make"
-            })
-            .clicked()
-        {
-            act = Some(Action::Reload);
-            ui.close();
-        }
-        if self.tabs_menu.can_compare {
-            self.compare_items(ui);
-        }
-        act = act.or(examples_items(ui, src));
         // Beside Layers and Legend when there's room; here when there isn't.
         if self.export_in_menu {
             ui.add_enabled_ui(!empty, |ui| {
@@ -524,21 +490,63 @@ impl MapView {
             self.bar_flip = true;
             ui.close();
         }
-        if !self.map.findings.is_empty()
-            && ui
+        ui.separator();
+        // What the map draws, and where.
+        self.clients_menu(ui, src, empty);
+        ui.add_enabled_ui(!empty, |ui| {
+            self.links_menu(ui);
+        });
+        let moved = !self.placed.is_empty() || !self.shifted.is_empty();
+        if ui
+            .add_enabled(moved, egui::Button::new("Re-layout"))
+            .on_hover_text("Put dragged cards and boxes back where the layout had them")
+            .on_disabled_hover_text("Nothing was dragged")
+            .clicked()
+        {
+            self.relayout_all();
+            self.fit_next = true;
+            ui.close();
+        }
+        ui.separator();
+        // The map against its files, and against a saved map.
+        if ui
+            .add_enabled(!empty && self.frozen.is_none(), egui::Button::new("Reload"))
+            .on_hover_text(
+                "Read the map's files again and rebuild it, keeping pins and the selection. \
+                 (It already updates by itself as a sweep finds hosts or a file is loaded.)",
+            )
+            .on_disabled_hover_text(if empty {
+                NOTHING_YET
+            } else {
+                "A saved map doesn't change with the files: Live has the map they make"
+            })
+            .clicked()
+        {
+            act = Some(Action::Reload);
+            ui.close();
+        }
+        if self.tabs_menu.can_compare {
+            self.compare_items(ui);
+        }
+        ui.separator();
+        act = act.or(examples_items(ui, src));
+        if !self.map.findings.is_empty() {
+            ui.separator();
+            if ui
                 .button("Copy findings")
                 .on_hover_text("Copy the findings as text, worst first")
                 .clicked()
-        {
-            let mut s = format!("Findings: {}\n", self.map.summary);
-            let mut f: Vec<_> = self.map.findings.iter().collect();
-            f.sort_by_key(|x| x.sev);
-            for x in f {
-                s += &format!("[{}] {}\n", x.sev.label(), x.text);
+            {
+                let mut s = format!("Findings: {}\n", self.map.summary);
+                let mut f: Vec<_> = self.map.findings.iter().collect();
+                f.sort_by_key(|x| x.sev);
+                for x in f {
+                    s += &format!("[{}] {}\n", x.sev.label(), x.text);
+                }
+                widgets::copy(ui.ctx(), s);
+                widgets::toast("Findings copied", true);
+                ui.close();
             }
-            widgets::copy(ui.ctx(), s);
-            widgets::toast("Findings copied", true);
-            ui.close();
         }
         if self.tabs_menu.saved.is_none() {
             ui.separator();
@@ -556,6 +564,33 @@ impl MapView {
             }
         }
         act
+    }
+
+    /// More's hover: what's in it now, in its order.
+    fn more_tip(&self, empty: bool) -> String {
+        let mut items: Vec<&str> = Vec::new();
+        if self.controls_in_menu {
+            items.extend(["Layers", "Legend"]);
+        }
+        if self.scan_in_menu && !empty {
+            items.push("Sweep");
+        }
+        items.push("Open");
+        if self.export_in_menu {
+            items.push("Export");
+        }
+        items.extend(["Saved maps", "Clients", "Links", "Re-layout", "Reload"]);
+        if self.tabs_menu.can_compare {
+            items.push("Compare");
+        }
+        items.push("Examples");
+        if !self.map.findings.is_empty() {
+            items.push("Copy findings");
+        }
+        if self.tabs_menu.saved.is_none() {
+            items.push("Clear map");
+        }
+        items.join(", ")
     }
 
     /// Clients ▸: how many end devices the map draws.
