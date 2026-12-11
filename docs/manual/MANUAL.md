@@ -208,9 +208,9 @@ Anything you can read in the app you can copy: select it with the mouse and pres
 | A hidden box (SNMP's **Community**) | **Paste** and **Select all** only: what's typed in it never leaves by copy, by the menu or by Ctrl+C |
 | A value in the inspector (an address, MAC, name, vendor, serial, version, a finding or detail line), a card's name at the top, a port chip, a Map run's line | **Copy**: the whole value. With part of it selected, **Copy selected text** too |
 | Other text you've selected (a heading, a hint) | **Copy selected text** |
-| A run's output in **Results**, or the Notes preview | **Copy all**, and **Copy selected text** when you right-click what you selected. The preview's **Copy all** copies the notes as Markdown, redacted, as **⋯ › Copy** does, with each photo as its *Photo N* marker rather than the picture |
+| A run's output in **Results**, or the Notes preview | **Copy all**, and **Copy selected text** when you right-click what you selected. The preview's **Copy all** copies the notes as Markdown, redacted, as **File ▾ › Copy** does, with each photo as its *Photo N* marker rather than the picture |
 | A cell in a Results table | **Copy** (the whole cell, even when it's cut short with …) and **Copy row** (its cells separated by tabs, so they paste into a spreadsheet's columns) |
-| A row in Subnet Sweep | **Copy IP**, **Copy name**, **Copy MAC**, **Copy vendor** (each only when the host has one, the value on the right), then **Wake** |
+| A row in Subnet Sweep (or **⋯** in its inspector) | **Copy name**, **Copy IP**, **Copy MAC**, **Copy vendor** (each only when the host has one, the value on the right), **Copy all details**, then **Wake**, **Domain join** and **On map** (see [A device's details](#a-devices-details)) |
 | A card on the Map | **Copy name**, **Copy IP**, **Copy MAC**, **Copy all details** (see [The right-click menu](#the-right-click-menu)) |
 | **LAN**, **Gateway** or **WAN** in the status bar | **Copy**: the address alone, without the word in front |
 | **Port** in the status bar, once heard | **Copy**: the port's name (*Gi1/0/12*) |
@@ -581,8 +581,8 @@ How to read it:
 | **Speed** | As in [Port Check](#5-port-check) |
 | **Resolve names** | Name each device (on by default): from DNS, else the name the device gives itself (below). On this computer's own segment it also sends the DNS-SD browse and SSDP search, which find and describe more devices (below) |
 | **Mgmt ports** | After the sweep, check live devices' management ports: **Off**, **Smart** (the default) or **All hosts**; see below |
-| **Inventory…** | Save the live devices as JSON for Claude's `/mapnetwork` (after a run), every name as the table shows it. The Claude Handoff's copy follows its **Client names** instead |
-| **Import scan…** | Bring in an Advanced IP Scanner scan (its XML export) in place of a sweep: see [Importing an Advanced IP Scanner scan](#importing-an-advanced-ip-scanner-scan). Nothing is sent on the network |
+| **Import scan…** | At the right end of the run bar (under the box on a narrow window): bring in an Advanced IP Scanner scan (its XML export) in place of a sweep: see [Importing an Advanced IP Scanner scan](#importing-an-advanced-ip-scanner-scan). Nothing is sent on the network |
+| **Export ▾** | In the status row after a run, beside **Copy** and **Save…**: the table as **CSV…**, **JSON…**, **Markdown…** or **HTML…**, and **Save inventory…**, the live devices as JSON for Claude's `/mapnetwork`, every name as the table shows it. The Claude Handoff's copy follows its **Client names** instead |
 
 ### How it finds devices
 
@@ -594,7 +594,7 @@ Past a router there's no ARP, so on a remote subnet only devices that answer pin
 
 **DNS-SD** (Bonjour): with **Resolve names** on and the sweep covering part of this computer's own network, the sweep also sends one multicast DNS question to the segment, asking which services devices offer, which are printers, and which offer file shares (`_smb._tcp`) or a web page (`_http._tcp`). It's sent from an ordinary port, never port 5353, and devices answer straight back to it. Printers answer with their make and model (`ty=` and `product=` in their DNS-SD record), their print queue (`rp=`, such as `ipp/print`) and the page languages they take (`pdl=`, such as PDF or PCL), which the inspector shows as **Model**, **Queue** and **Languages**, with **Services** listing what the device offers (`_ipp._tcp` printing, `_smb._tcp` file sharing, `_airplay._tcp`, `_googlecast._tcp` and so on). Nothing is sent to a printer's own ports.
 
-**SSDP** (UPnP): at the same moment, the sweep sends one SSDP search to the segment, asking every device to say what it is. It's sent from an ordinary port, never port 1900, and devices answer straight back to it. The inspector shows a device's answer as **UPnP** (its server: operating system and often its product, such as a NAS's) and **UPnP types** (*MediaRenderer* for a TV or speaker, *InternetGatewayDevice* for a router with UPnP on). A device also gives the address of its description page: it's kept in the Inventory as text and never opened.
+**SSDP** (UPnP): at the same moment, the sweep sends one SSDP search to the segment, asking every device to say what it is. It's sent from an ordinary port, never port 1900, and devices answer straight back to it. The inspector shows a device's answer under **UPnP**: **Server** (operating system and often its product, such as a NAS's) and **Types** (*MediaRenderer* for a TV or speaker, *InternetGatewayDevice* for a router with UPnP on). A device also gives the address of its description page: it's kept in the Inventory as text and never opened.
 
 **Found by multicast:** a device that ignores ping and ARP but answers DNS-SD or SSDP (TVs, cast devices and smart speakers often do) is added to the list, as long as it's inside the range you swept and on this computer's own segment. Its **Time** says *no ping*, the status row counts it as *multicast only*, and its inspector says *Host · mDNS only* (or *SSDP only*, or both), with a note. Every device's inspector has **Found by**, every way it answered (*ping*, *ARP*, *mDNS (DNS-SD)*, *SSDP (UPnP)*); the report ends each line with the same, and the Inventory and CSV have it as `found_by`. Multicast doesn't cross a router, so **only devices on this computer's own segment can answer**: a device on a routed network with no model or UPnP answer isn't a sign of anything, and none is ever added from there. The report says how many answered each and how many were found only this way.
 
@@ -612,9 +612,9 @@ Every device the sweep found stays in the list and on the Map whether its ports 
 
 ### Importing an Advanced IP Scanner scan
 
-If the site was scanned with Advanced IP Scanner, bring its scan in instead of pasting it into the notes: in Advanced IP Scanner, export the results as XML; in is-alive, **Import scan…** (beside **Inventory…**, or on the empty tab) and pick the file. A file of rows copied out of the XML on their own (no `<rows>` around them) reads too.
+If the site was scanned with Advanced IP Scanner, bring its scan in instead of pasting it into the notes: in Advanced IP Scanner, export the results as XML; in is-alive, **Import scan…** (at the right end of the run bar, or on the empty tab) and pick the file. A file of rows copied out of the XML on their own (no `<rows>` around them) reads too.
 
-The scan then takes the tab's place as the last run, as if it had been swept: the table, the **Map**, **Results** (a *Subnet Sweep* run), the site report and the Claude Handoff's sweep inventory all get its hosts. Only rows Advanced IP Scanner marked **alive** become hosts. The status row says *imported* and how many rows were *not alive* (hover it for dead and unknown separately, the file's name and when the scan ran); the report says the same. **Ranges** in the report and inventory are the addresses the file covered: one per /24 (the lowest to the highest there), and for a scan across more than 32 of them, one span per /16, or one from the lowest address to the highest. **Scanned** is the newest row date. If an address has two rows, the alive one is kept.
+The scan then takes the tab's place as the last run, as if it had been swept: the table, the **Map**, **Results** (a *Subnet Sweep* run), the site report and the Claude Handoff's sweep inventory all get its hosts. Only rows Advanced IP Scanner marked **alive** become hosts. The status row names the file (*Imported: scan.xml*) where a sweep names its ranges, and says how many rows were *not alive* (hover the file's name for dead and unknown separately and when the scan ran); the report says the same. **Ranges** in the report and inventory are the addresses the file covered: one per /24 (the lowest to the highest there), and for a scan across more than 32 of them, one span per /16, or one from the lowest address to the highest. **Scanned** is the newest row date. If an address has two rows, the alive one is kept.
 
 | From the export | In is-alive |
 |---|---|
@@ -629,20 +629,34 @@ The scan then takes the tab's place as the last run, as if it had been swept: th
 | `date` | **Scanned**, and the inventory's `scanned_at` |
 | `user` | Never imported |
 
-An imported host's **Time** says *imported* (is-alive didn't ping it; **Ping** or **Ports** checks it from here), there's no **TTL** column, and its inspector says *Host · imported*. **Found by** says *Advanced IP Scanner (imported)*, and the CSV and inventory have `found_by` *ais*. On the Map its card says *Alive in an imported Advanced IP Scanner scan* with the scan's date. **Start** sweeps again as usual, replacing the import.
+An imported host's **Time** says *imported* (is-alive didn't ping it; **Ping** or **Port Check** checks it from here), there's no **TTL** column, and its inspector says *Host · imported*. **Found by** says *Advanced IP Scanner (imported)*, and the CSV and inventory have `found_by` *ais*. On the Map its card says *Alive in an imported Advanced IP Scanner scan* with the scan's date. **Start** sweeps again as usual, replacing the import.
 
 🔑 **Privacy:** who was logged on (Advanced IP Scanner's `user`) is never read, and shares and printers are counted, never named, so none of it reaches the report, the Map or the Claude Handoff. In the Handoff, a PC's NetBIOS name follows **Client names** like its name. The file's name shows only on the tab (it may name the client).
 
 ### A device's details
 
-Click a device's row to open it in the **inspector** on the right: what it is (*Gateway*, *This machine*, *Host*, *ARP only* when it didn't answer ping, or *mDNS only* / *SSDP only* when only the multicast browse found it), its name and address, then its MAC, vendor, where its name came from (*DNS*, or the device itself over NetBIOS or multicast DNS), ping time, TTL and, when its ports were checked, its open ports with what each is for (or that **Smart** skipped it). **Web page** is what the device's own page calls it (its title, such as *UniFi OS* or *SonicWall - Authentication*, else its server's name; a title that says nothing, such as *Loading...*, *Login*, *Redirecting* or *Please wait*, counts as none, so the server's name shows instead): one read of its page where a web port answered, no login; it also tells the Map what a device of an unknown maker is. **Certificate** is the subject of the certificate its HTTPS management page showed in that same read (*CN=…, OU=…, O=…*, the parts it has), with **Cert names** (the names and addresses it's for), **Cert issued by** (*itself (self-signed)* for most devices) and **Cert valid until** (*(expired)* after the date when it's past). Device certificates often carry the model or serial (a FortiGate's *FGT60F…*, a NAS's or a printer's model, a camera maker), so where the page has no real title (none, or a placeholder) the Subnet Sweep report shows the subject after the server's name and the Map uses it for the role. It's the device's own claim: read, never trusted, and a self-signed or expired certificate is usual on a device's own page, so it's a note, never a finding. **Also from** lists any other MAC the address answered from during the sweep, with a warning: two devices may share the address (a duplicate IP), or it failed over mid-sweep; the Map makes it a finding. **Found by** says every way it answered. **Model**, **Queue**, **Languages** and **Services** are what it said over DNS-SD, and **UPnP** and **UPnP types** what it said over SSDP (above), each with a note that only this segment's devices can answer. A computer or print server that shares a printer shows that printer's model; one sharing several different printers shows none. Its buttons:
+Click a device's row to open it in the **inspector** on the right, laid out like a Map card's. At the top, what it is (*Gateway*, *This machine*, *Host*, *Host · ARP only* when it didn't answer ping, *Host · mDNS only* / *SSDP only* when only the multicast browse found it, or *Host · imported*), its name and address, and its buttons (below). In the table, the gateway's and this computer's **Name** say so too, faintly after the name. A warning comes first when there is one: **Duplicate IP?** when the address answered from more than one MAC during the sweep (each other MAC is listed as **Also from**: two devices may share the address, or it failed over mid-sweep; the Map makes it a finding), or a self-assigned address (169.254.x.x), which means it got no address from DHCP. Then, a section each:
 
-- **Ping**, **Ports**, **Trace**: run that tool against it in its own tab.
-- **Web**: open its web page in the browser (https, or what its open ports say: 8443, or plain http on 80).
-- **On map**: switch to the Map with its card selected (if it's on the map).
-- **Domain join**: put it in Domain join's **Other computers** box (nothing is sent until you press Start).
-- **Wake**: send it Wake-on-LAN, as [Ping's Wake](#waking-a-device-wake-on-lan) does (greyed out without a real MAC: a private MAC doesn't wake). Right-clicking a device's row offers the same **Wake (Wake-on-LAN)**, under **Copy IP**, **Copy name**, **Copy MAC** and **Copy vendor** (each only when it has one).
+- **Details**: its MAC, vendor, where its MAC and name came from (*DNS*, or the device itself over NetBIOS or multicast DNS), **Found by** (every way it answered), ping time and TTL.
+- **Open ports**: when its ports were checked, each open one with what it's for; when they weren't, why (**Smart** skipped it, **Mgmt ports** was **Off**, or the sweep stopped first) and what to do instead.
+- **Web page**: **Title** is what the device's own page calls it (its title, such as *UniFi OS* or *SonicWall - Authentication*, else its server's name; a title that says nothing, such as *Loading...*, *Login*, *Redirecting* or *Please wait*, counts as none, so the server's name shows instead): one read of its page where a web port answered, no login; it also tells the Map what a device of an unknown maker is. **Certificate** is the subject of the certificate its HTTPS management page showed in that same read (*CN=…, OU=…, O=…*, the parts it has), with **Cert names** (the names and addresses it's for), **Cert issued by** (*itself (self-signed)* for most devices) and **Cert valid until** (*(expired)* after the date when it's past). Device certificates often carry the model or serial (a FortiGate's *FGT60F…*, a NAS's or a printer's model, a camera maker), so where the page has no real title (none, or a placeholder) the Subnet Sweep report shows the subject after the server's name and the Map uses it for the role. It's the device's own claim: read, never trusted, and a self-signed or expired certificate is usual on a device's own page, so it's a note, never a finding.
+- **DNS-SD**: **Model**, **Queue**, **Languages** and **Services**, what it said over DNS-SD (above). A computer or print server that shares a printer shows that printer's model; one sharing several different printers shows none.
+- **UPnP**: **Server** and **Types**, what it said over SSDP (above). Under the last of these two, a note says that only this segment's devices can answer.
+- **Imported**: for a host from an imported scan, what Advanced IP Scanner recorded ([above](#importing-an-advanced-ip-scanner-scan)).
+
+Its buttons, under its name:
+
+- **Ping**, **Port Check**, **Traceroute**: run that tool against it in its own tab.
 - **SNMP**: ask this one device what it is over SNMP ([below](#reading-a-device-over-snmp)). Greyed out while another device is being read. With the community empty it only opens the section, to type one in.
+- **Web**: open its web page in the browser (https, or what its open ports say: 8443, or plain http on 80). Shown when a web port is open, when its page was read, or when its ports weren't checked.
+- **SSH**, **RDP**: open this computer's SSH or Remote Desktop client to it, when port 22 or 3389 is open and the client is there, as on a [Map card](#the-inspector-right). It asks for the log-in; nothing is stored.
+
+**⋯** at the inspector's top opens the device's menu, the same one right-clicking its row opens:
+
+- **Copy name**, **Copy IP**, **Copy MAC**, **Copy vendor** (each only when it has one, the value on the right) and **Copy all details** (everything the inspector lists, as text).
+- **Wake (Wake-on-LAN)**: send it Wake-on-LAN, as [Ping's Wake](#waking-a-device-wake-on-lan) does (greyed out without a real MAC: a private MAC doesn't wake).
+- **Domain join**: put it in Domain join's **Other computers** box (nothing is sent until you press Start).
+- **On map**: switch to the Map with its card selected. Greyed out, saying *Not on the map*, when the live map has no card at its address (another network's map is open, or its clients are folded into one card).
 
 Click the row again, or the inspector's **×**, to close it. In a window 1100 points wide or more it sits beside the table, which gets narrower; in a smaller one it floats over the table's right side (the run bar above stays clear) and **Esc** closes it. When the table gets narrow, **Vendor** drops out first, then **MAC**, then **TTL** (so the open ports still fit at the smallest window): all three stay in the inspector.
 
@@ -650,13 +664,13 @@ Click the row again, or the inspector's **×**, to close it. In a window 1100 po
 
 A sweep says a device is there; SNMP is how you find out what it is when nothing else will say: the firewall's model and firmware, a printer's toner, a NAS's serial, the switch port an unknown box is plugged into. **SNMP** is a button in the Sweep inspector and in a Map card's inspector. It asks **only the device you picked, only when you press it**: never during a sweep or a Full scan, and never across a subnet.
 
-Pressing it opens an **SNMP** section under the buttons and starts the read. The section has:
+Pressing it opens an **SNMP** section under the buttons and starts the read. Click **SNMP** at the section's top to fold it away: folded, it shows what was read beside the word (the device's name and model, or *reading…*), and it opens again when a read starts. The section has:
 
 | Item | What it is |
 |---|---|
 | **Community** | The SNMP community the device answers to, `public` until you change it. It's shown as dots, kept in memory for this session only and gone when is-alive closes: never saved in settings, Results, the Site report or a Claude Handoff zip. One community serves every device you read this session |
 | **Read** / **Read again** | Read it again with the community as typed (after you change it, say). Greyed out while another device is being read (one at a time) or while the community is empty |
-| **Stop** | While it reads: stop it |
+| **■ Stop** | While it reads: stop it |
 
 It asks with SNMP v2c, then v1 if v2c gets no answer, over UDP 161 (each request waits 2 seconds and is sent twice; the whole read stops after 30 seconds). Answers are taken only from the device's own address and port 161, and only as replies to what was asked. What comes back, in the section and as an **SNMP** run in [Results](#16-results):
 
@@ -1301,7 +1315,7 @@ The WAN findings need this computer at the site: a sweep that found the firewall
 Everything is in one row above the notes:
 
 - **Outline** shows or hides the outline on the left (below). It's open on a window 1440 points wide or more, and folded on a smaller one until you open it.
-- **Edit / Split / Preview**: the editor only (default), the editor and the formatted preview side by side, or the preview only. In Split, drag the divider (double-click it for half and half). The preview uses the app's own font, as the Site report and a saved web page do; code stays monospace.
+- **Edit / Split / Preview**: the editor only (default), the editor and the formatted preview side by side, or the preview only. In Split, drag the divider (double-click it for half and half). Split needs a window 1100 points wide or more (and room beside the outline): on a smaller one it's greyed, and Notes shows Edit until the window is wide enough again. The preview uses the app's own font, as the Site report and a saved web page do; code stays monospace.
 - **B**, ***I*** and **</>** (code) format the selection (**Ctrl+B**, **Ctrl+I**, **Ctrl+E**). **H ▾** makes the line a heading, level 1 to 3, or plain text again (**Ctrl+Alt+1**, **2**, **3**, **0**). **•** starts a bullet and **☐** a task box you can tick in the preview.
 - **Insert ▾** holds the rest:
   - **Time**: the date and time with the time zone and where this computer's clock syncs from (useful when comparing with device logs).
@@ -1312,7 +1326,7 @@ Everything is in one row above the notes:
   - **Numbered list**, **Quote**, **Strikethrough** and **Horizontal rule**.
 - **☺** opens the emoji menu, grouped into Status, People, Notes and Tech (a server rack, Wi-Fi, network, firewall, printer, camera, disk and more). Hover an emoji to see what it's for and its shortcode (`:white_check_mark:`, `:fire:`, `:wireless:`); typing the shortcode works too, and Preview draws it as the emoji. The server rack is the file cabinet emoji (🗄, `:file_cabinet:`): Unicode has no server, so other apps show a cabinet.
 - **Redact** (see *Redaction* below).
-- On the right: when the notes were last saved (or **Not saved** with **Save**, with Autosave off), how much is redacted (*🔑 2 redacted*: click it to highlight them in the editor or stop), and **File ▾** (below).
+- On the right: when the notes were last saved (or **Not saved** with **Save**, with Autosave off), how much is redacted (*🔑 2 redacted*: click it to highlight them in the editor or stop), and **File ▾** (below). When the row has no room for them, they move to a row of their own under it.
 - **Undo** and **redo**: **Ctrl+Z** and **Ctrl+Y** (or **Ctrl+Shift+Z**).
 - **Lists continue**: press **Enter** at the end of a list item and the next one starts; Enter on an empty item ends the list.
 - **The font and size** are in [Settings](#17-settings-and-themes) under **Notes**: Sans, Mono, and the log-friendly monospace fonts this computer already has; 8 to 32 points.
@@ -1342,7 +1356,8 @@ Everything is in one row above the notes:
 |---|---|
 | **Save** (**Ctrl+S**) | With Autosave off: save the notes now |
 | **Save as Markdown… / plain text… / web page…** | Save a copy, redacted, dated `notes-<date>`: **Markdown** as written (**Ctrl+Shift+S**); **plain text** with the marks taken out, headings underlined and tables lined up, for a ticket or an email; **web page** formatted, photos included, to send or to print as PDF from the browser. Nothing in the notes becomes code in the page: every character is escaped, and only `http`, `https` and `mailto` links stay links |
-| **Copy** | Copy the notes, redacted |
+| **Copy** | Copy the notes, redacted, each photo as its *Photo N* marker: for a ticket or a chat |
+| **Copy with photos** | When the notes have photos: copy them redacted, as Markdown with each photo in full (much longer) |
 | **Raw copy** | Copy them exactly as written, secrets included (click twice) |
 | **Open…** (**Ctrl+O**) | Open notes (`.md` or `.txt`, up to 5 MB): **Replace the notes** with them, **Add at the end**, or **Read only**. Add a photo (below). Or open a config file or log in a read-only tab beside Notes, with line numbers. A file opened to read is never saved, redacted or bundled |
 | **Autosave** | On or off (below) |
@@ -1354,10 +1369,10 @@ Everything is in one row above the notes:
 
 ### Photos
 
-**Insert ▾ › Photo or file…** (or **File ▾ › Open…**, **Ctrl+O**, or dropping it on the Notes tab) takes a photo (PNG, JPEG or WebP, up to 20 MB): a rack, a label, a patch panel. It's added at the end of the notes, and Notes switches to **Preview** to show it. The photo is shrunk to fit 1600 × 1200 and saved as JPEG, which leaves out its metadata (camera, place, time) and keeps a photo to a few hundred KB, and it's kept inside the notes: autosave, **Copy**, **Save as** (Markdown and the web page; plain text says *[Photo]*) and the Claude Handoff carry it along. Photos don't count against the notes' 1,000,000 characters of text; they have 32 MB of their own (dozens of photos), and one that would go past it is refused with a message saying so. Notes from before keep their PNG photos.
+**Insert ▾ › Photo or file…** (or **File ▾ › Open…**, **Ctrl+O**, or dropping it on the Notes tab) takes a photo (PNG, JPEG or WebP, up to 20 MB): a rack, a label, a patch panel. It's added at the end of the notes, and Notes shows it: from Edit it switches to **Split** (or **Preview** on a window too small for Split); in Split or Preview it stays. The photo is shrunk to fit 1600 × 1200 and saved as JPEG, which leaves out its metadata (camera, place, time) and keeps a photo to a few hundred KB, and it's kept inside the notes: autosave, **Copy with photos**, **Save as** (Markdown and the web page; plain text says *[Photo]*) and the Claude Handoff carry it along. **Copy** gives its *Photo N* marker instead. Photos don't count against the notes' 1,000,000 characters of text; they have 32 MB of their own (dozens of photos), and one that would go past it is refused with a message saying so. Notes from before keep their PNG photos.
 
 - In the editor a photo is one short line, `![Photo 1](attachment:is-alive-photo-1)`. Move the line to move the photo; delete it to take the photo out. **Split** and **Preview** draw the picture.
-- Saved and copied Markdown holds the picture itself (a `data:image/png` link). Most Markdown viewers show it; some block pictures of this kind.
+- Saved Markdown, and **Copy with photos**, hold the picture itself (a `data:image/png` link). Most Markdown viewers show it; some block pictures of this kind.
 - A photo that would take the notes past their size limit is refused.
 - **Photos aren't redacted.** Check what's in the picture (names, screens, labels with passwords) before you share the notes.
 
@@ -1368,7 +1383,7 @@ Notes never get scanned and mangled: only what you mark, and the secrets of the 
 - **By hand:** select a password (or anything private) and click **Redact** (**Ctrl+R**). It's hidden there and everywhere else it appears, as a `[🔑 REDACTED: …]` marker. With the cursor on a redacted value, the button becomes **Unredact**. **By hand (n)** in the outline lists them, with × to undo.
 - **From configs:** every password, pre-shared key and secret that Config Export removed from a loaded backup or export is held in memory and hidden wherever it appears in Notes, so the staff Wi-Fi password can't slip into a note you send. They stay hidden until is-alive closes, even after the file is closed or the map cleared.
 
-Autosave, **Copy**, **Save as** and the Claude Handoff all get the redacted text. Only **Raw copy** gives the original.
+Autosave, **Copy**, **Save as** and the Claude Handoff all get the redacted text. Only **Raw copy** gives the original, and only until is-alive closes: what's saved holds the marker, so after a restart what you redacted by hand is gone (hover **Redact** or *🔑 n redacted* for the same reminder).
 
 Right-click in the editor for Cut, Copy, Paste, Select all, Redact/Unredact and the formatting. In **Split** and **Preview**, the formatted text can be selected: right-click it for **Copy selected text** (when you right-click what you selected) or **Copy all** (the notes as Markdown, with what's redacted kept redacted and each photo as its marker).
 
@@ -1593,19 +1608,22 @@ The fields that matter most when a join is broken: **DeviceAuthStatus** (*SUCCES
 
 Every finished run from every tab is logged here (Full scan runs too), and so is each **SNMP** read from an inspector: one row per value read, its list line the device's name and model, or *no answer*. The community it used is never in it. Each [MTU](#path-mtu-to-a-host-mtu) run from Ping is a **Path MTU** run, its list line the largest packet through (*1420 B through*) or *black hole above 1380 B*. Each [Which port am I on?](#which-port-am-i-on) attempt is a **Switch port** run: the switch, port and VLANs it heard (its list line *Gi1/0/12 on sw-example-01*), or *nothing heard*, *can't listen*, *no wired link* with the reason.
 
+Before the first run, the list says *No runs yet.*, and **Full scan** beside it takes a first look at the network to fill it.
+
 **The list** on the left has every run, newest first, under the day it ran (**Today**, then earlier dates), with what's still going at the top under **Running**. Each row has the tool, its target and the time, and a few words on what it found: *2 open of 14 checked*, *37 alive*, *Down 412 · up 38 Mbps*, *1 failed · 2 warnings*, or a ping's totals. Click a run to open it beside the list. The newest opens by itself, and after a **Full scan** its first run does.
 
-**The run** shows the tool and its target, when it started and ended and how long it took, then:
+**The run** shows the tool and its target, when it started and ended (to the second) and how long it took, then one row of buttons (it wraps on a narrow window): what you can do with the run on the left, **Copy**, **Save…** and **Export ▾** on the right, **Remove** apart at the end. **Run again**, **On map** and **Compare ▾** show only where they apply. Under them:
 
 | Button | What it does |
 |---|---|
-| **Run again** | The same tool on the same target, with its tab's settings as they are now (a ping sends 4); the new run opens here as it goes. Not for Lookup, whose record type and resolver a rerun wouldn't repeat. While that tool is running, it says so instead (stop the run first: what it found goes to Results); the same goes for a test started from the inspector or a Map card |
-| **On map** | Select its target on the Map, when the target is an address |
-| **Copy / Save…** | This run as text |
+| **Run again** | The same tool on the same target, with its tab's settings as they are now (a ping sends 4); the new run opens here as it goes. Not for Lookup, whose record type and resolver a rerun wouldn't repeat. Greyed out, saying why when you hover it, where a rerun wouldn't repeat the run: a Wake (it would only ping), a TCP ping (it sends ICMP), a Port Check of other ports than **Common** (it checks Common); and while that tool is running (stop the run first: what it found goes to Results), the same for a test started from the inspector or a Map card |
+| **On map** | Select its target on the Map, when the target is an address. Greyed out, saying *Not on the map*, when the live map has no card at that address |
+| **Copy / Save…** | This run as text. In **Table**, **Copy** copies the table instead, tab-separated with its headings, to paste into a spreadsheet |
 | **Export ▾** | This run as **CSV**, **JSON**, **Markdown** or **HTML** |
-| **Compare ▾** | The other runs of the same tool, those of the same target first; pick one to see what changed between them (below) |
+| **Compare ▾** | The other runs of the same tool, those of the same target first; pick one to see what changed between them (below). Not shown when the tool has no other run |
 | **Remove** | Take this run out of Results (click twice; it reads **Remove: sure?** after the first). With **Keep with site** on, it goes from the saved copy too. The next newest run opens in its place |
-| **Output / Table / Compare** | The output as the tool printed it, the run's data as a table (the columns its CSV has), or the comparison |
+| **Output / Table / Compare** | The output as the tool printed it, the run's data as a table (the columns its CSV has, headed in words: *RTT (ms)*, *Open ports*), or the comparison. Shown when there's more than one to pick |
+| **Wrap** | Beside them, for the output: long lines wrap to the width (on by default). Off, each line stays whole, for output in columns, and the view scrolls sideways |
 | **Scan Wi-Fi** | Only on a Network checks run that looked at Wi-Fi: has the Wi-Fi adapter scan now and logs the access points it hears as a **Wi-Fi scan** run ([Full scan](#full-scan) says more). Faint while any test runs (an inspector's SNMP read too), since the scan would disturb it |
 
 **Compare** sets the earlier run as *before* and the later as *after*, and lists what's **New** (green), **Gone** (red) and **Changed** (amber), with **Stop comparing** to go back. Rows are matched by what they're about, and timing noise isn't counted as a change:
@@ -1622,10 +1640,10 @@ Every finished run from every tab is logged here (Full scan runs too), and so is
 | SNMP | the device, and the value's section and name | the value (a new serial, firmware, a toner level; uptime changes every read) |
 | Switch port | the field (switch, port, VLAN …) | its value: plugged in somewhere else |
 | Wi-Fi scan | the access point's BSSID | its network name or channel (signal changes every time, so it isn't counted) |
-| Speed Test | phase | its speed, latency, jitter, loss or MOS, with how much it moved (*412 → 380 (−32)*) |
+| Speed Test | phase | its speed, latency, jitter, loss or MOS, with how much it moved (*412 → 380 (−32)*). |
 | Ping | | replies, loss and Avg / Min / Max side by side, with the difference |
 
-Runs with no table compare their lines. **Copy** copies the comparison while it's on screen. A sweep from the last visit (kept with the site) against today's says at a glance which devices are new, gone or renamed.
+Only a measurement (a speed, a time, a loss) says how much it moved; a number that names something, such as a VLAN, just shows before → after. Runs with no table compare their lines. **Copy** copies the comparison while it's on screen. A sweep from the last visit (kept with the site) against today's says at a glance which devices are new, gone or renamed.
 
 At the top of the list:
 
@@ -1833,7 +1851,7 @@ The steps run across the top of the window: done ones ticked in green, this one 
 | SonicWall exports | Every SonicWall export or report open in Config Export | on when loaded |
 | Meraki exports | Every Meraki export open in Config Export, its DHCP reservation names as the handoff's **Client names** says | on when loaded |
 | Last visit's map | The `/mapnetwork` map open in Config Export, from an earlier visit: Claude updates it rather than starting over. It goes in as it was opened, so its row starts *Check it: …* when it holds a secret from the configs open now, a value marked in Notes, a key, token, email address or patient detail, and when it names client devices (a phone's or laptop's own name) while **Client names** isn't *full* | on when loaded |
-| Sweep inventory | The last finished Subnet Sweep, with phones', laptops' and PCs' names as **Client names** says (the Sweep's own **Inventory…** keeps them all) | on when there is one |
+| Sweep inventory | The last finished Subnet Sweep, with phones', laptops' and PCs' names as **Client names** says (the Sweep's own **Export ▾ › Save inventory…** keeps them all) | on when there is one |
 | Results log | Every run in Results. Off by default: it can include other clients' hosts and domains, so the row lists its targets for you to check | off |
 | Tech notes | The Notes tab, redacted (the row says how much) | off |
 | Card notes | The notes on the live map's cards, redacted, each with its card's name, role, IP and MAC (`card-notes.json`) | on when there are any |

@@ -197,7 +197,7 @@ pub fn header_with(
             ui.painter().rect_filled(r, 2.0, c);
         }
         ui.label(
-            RichText::new(kind.to_uppercase())
+            RichText::new(caps(kind))
                 .small()
                 .color(ui.visuals().weak_text_color()),
         );
@@ -266,11 +266,28 @@ pub fn actions(ui: &mut Ui, acts: &[Act]) -> Option<usize> {
 pub fn section(ui: &mut Ui, label: &str) {
     ui.add_space(8.0);
     ui.label(
-        RichText::new(label.to_uppercase())
+        RichText::new(caps(label))
             .small()
             .color(ui.visuals().weak_text_color()),
     );
     ui.add_space(2.0);
+}
+
+/// A small heading in capitals, but a name written in mixed case keeps
+/// it: "Host · mDNS only" reads "HOST · mDNS ONLY", and UPnP stays UPnP.
+pub fn caps(text: &str) -> String {
+    text.split(' ')
+        .map(|w| {
+            let mixed =
+                w.chars().any(char::is_lowercase) && w.chars().skip(1).any(char::is_uppercase);
+            if mixed {
+                w.to_string()
+            } else {
+                w.to_uppercase()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// One detail: its name on the left, the value beside it (monospace for
@@ -332,16 +349,26 @@ pub fn note(ui: &mut Ui, text: &str) {
     );
 }
 
+/// Web ports a device's own page may answer on, in the order a page is
+/// looked for: (port, scheme, what goes after the address). The same
+/// three as a Map card's Web, so both inspectors offer it alike.
+const WEB: [(u16, &str, &str); 3] = [
+    (443, "https", ""),
+    (8443, "https", ":8443"),
+    (80, "http", ""),
+];
+
+/// A web port is known open: the inspector offers Web.
+pub fn web_open(open: &[u16]) -> bool {
+    WEB.iter().any(|(p, ..)| open.contains(p))
+}
+
 /// A host's web page from its open ports (https by default).
 pub fn web_url(ip: std::net::Ipv4Addr, open: &[u16]) -> String {
-    let (scheme, port) = [
-        (443, "https", ""),
-        (8443, "https", ":8443"),
-        (80, "http", ""),
-    ]
-    .into_iter()
-    .find(|(p, ..)| open.contains(p))
-    .map_or(("https", ""), |(_, s, p)| (s, p));
+    let (scheme, port) = WEB
+        .into_iter()
+        .find(|(p, ..)| open.contains(p))
+        .map_or(("https", ""), |(_, s, p)| (s, p));
     format!("{scheme}://{ip}{port}")
 }
 
@@ -390,5 +417,15 @@ mod tests {
         assert_eq!(web_url(ip, &[22, 80]), "http://192.0.2.1");
         assert_eq!(web_url(ip, &[80, 443]), "https://192.0.2.1");
         assert_eq!(web_url(ip, &[8443]), "https://192.0.2.1:8443");
+        assert!(web_open(&[22, 8443]) && !web_open(&[22, 3389]));
+    }
+
+    #[test]
+    fn headings_are_capitals_but_mixed_case_names_keep_theirs() {
+        assert_eq!(caps("Host · mDNS only"), "HOST · mDNS ONLY");
+        assert_eq!(caps("UPnP"), "UPnP");
+        assert_eq!(caps("DNS-SD"), "DNS-SD");
+        assert_eq!(caps("Open ports"), "OPEN PORTS");
+        assert_eq!(caps("This machine"), "THIS MACHINE");
     }
 }

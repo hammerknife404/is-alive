@@ -1,5 +1,5 @@
 //! Tech notes: a Markdown scratchpad for the visit. Whatever leaves the
-//! editor (autosave, Copy, Save, Site Bundle) is the sanitized text, and
+//! editor (autosave, Copy, Save, Claude Handoff) is the sanitized text, and
 //! the editor highlights every value that will be redacted. The raw text
 //! lives only in memory: after a restart the notes come back sanitized.
 //!
@@ -59,7 +59,7 @@ pub struct NotesTool {
     ov: redact::Overrides,
     /// (hash of text and overrides, hits) so the regexes run once per edit.
     cache: RefCell<(u64, Vec<Hit>)>,
-    /// The same for the sanitized text (preview, status, Site Bundle).
+    /// The same for the sanitized text (preview, status, Claude Handoff).
     clean: RefCell<(u64, (String, Vec<Hit>))>,
     /// `clean` with its photos put back, for the Preview drawn every frame:
     /// by the same key and the photos held, so megabytes of photo data
@@ -615,7 +615,7 @@ impl NotesTool {
     }
 
     /// The technician's own redact and keep calls (and the loaded
-    /// configs' secrets), for the Site Bundle and the Map's card notes.
+    /// configs' secrets), for the Claude Handoff and the Map's card notes.
     pub fn overrides(&self) -> &redact::Overrides {
         &self.ov
     }
@@ -1325,7 +1325,15 @@ impl NotesTool {
                         self.text.push_str(&self.photos.compact(&markdown));
                         self.changed(now);
                         self.on_file = false;
-                        self.view = View::Preview;
+                        // Show it: Split stays Split; from Edit, Split
+                        // where the window has room for it, else Preview.
+                        if self.view == View::Edit {
+                            self.view = if split_fits(&ctx, ui.available_width()) {
+                                View::Split
+                            } else {
+                                View::Preview
+                            };
+                        }
                     }
                 }
                 Err(e) => self.err = Some(e),
@@ -1378,17 +1386,20 @@ impl NotesTool {
         // By the window, as every layout is (docs/dev/ui-layout.md: under 1100 Split
         // falls back to Edit); and never two panes under 280 each, which a
         // wide window with the outline open could leave.
-        let narrow =
-            ui.ctx().content_rect().width() < crate::nav::OPEN_FROM || ui.available_width() < 560.0;
-        let view = if narrow && self.view == View::Split {
-            View::Edit
-        } else {
-            self.view
-        };
-        match view {
+        match self.shown_view(ui) {
             View::Edit => self.editor(ui, &font),
             View::Preview => self.preview(ui, &font),
             View::Split => self.split(ui, &font, look),
+        }
+    }
+
+    /// The view on screen: the one picked, but Edit for Split where the
+    /// page has no room for two panes. The toolbar lights this one.
+    fn shown_view(&self, ui: &Ui) -> View {
+        if self.view == View::Split && !split_fits(ui.ctx(), ui.available_width()) {
+            View::Edit
+        } else {
+            self.view
         }
     }
 
@@ -1469,6 +1480,9 @@ impl NotesTool {
         outline: bool,
     ) {
         let ctx = ui.ctx().clone();
+        let shown = self.shown_view(ui);
+        let fits = split_fits(&ctx, ui.available_width());
+        let right_w = self.right_width(ui, hits);
         // Wraps onto a second row only on a very narrow window.
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -1485,9 +1499,14 @@ impl NotesTool {
                     (View::Split, "Split", "Editor and preview"),
                     (View::Preview, "Preview", "Formatted, as saved"),
                 ] {
+                    let ok = v != View::Split || fits;
                     if ui
-                        .selectable_label(self.view == v, name)
+                        .add_enabled(ok, egui::Button::selectable(shown == v, name))
                         .on_hover_text(tip)
+                        .on_disabled_hover_text(
+                            "Editor and preview side by side need a window at least 1100 \
+                             points wide (and no outline in the way): Edit shows meanwhile",
+                        )
                         .clicked()
                     {
                         self.view = v;
@@ -1509,7 +1528,7 @@ impl NotesTool {
             {
                 self.wrap(&ctx, "*");
             }
-            ui.menu_button("H ▾", |ui| {
+            ui.menu_button(widgets::menu_label("H"), |ui| {
                 for (level, name, keys) in [
                     (1, "Heading 1", "Ctrl+Alt+1"),
                     (2, "Heading 2", "Ctrl+Alt+2"),
@@ -1544,7 +1563,7 @@ impl NotesTool {
             {
                 self.wrap(&ctx, "`");
             }
-            ui.menu_button("Insert ▾", |ui| {
+            ui.menu_button(widgets::menu_label("Insert"), |ui| {
                 ui.set_min_width(200.0);
                 if ui
                     .button("Time")
@@ -1739,7 +1758,9 @@ impl NotesTool {
                 }
                 _ => (
                     "Redact",
-                    "Hide the selected text, everywhere it appears (Ctrl+R)",
+                    "Hide the selected text, everywhere it appears (Ctrl+R). The original stays \
+                     here only until is-alive closes: what's saved holds the marker, so after a \
+                     restart it's gone.",
                 ),
             };
             if ui
@@ -1752,8 +1773,8 @@ impl NotesTool {
                 self.apply(&ctx, p);
             }
             // What's saved and redacted, and File ▾, on the right; on a row
-            // of their own when this one is full.
-            if ui.available_size_before_wrap().x <= 300.0 {
+            // of their own only when they don't fit on this one.
+            if ui.available_size_before_wrap().x < right_w {
                 ui.end_row();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1762,6 +1783,41 @@ impl NotesTool {
                 self.saved_state(ui);
             });
         });
+    }
+
+    /// How wide the toolbar's right-hand group is (what's saved, what's
+    /// redacted, File ▾), as `saved_state` and `redacted_chip` draw it.
+    fn right_width(&self, ui: &Ui, hits: &[Hit]) -> f32 {
+        let w = |t: &str| {
+            egui::WidgetText::from(t)
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    egui::TextStyle::Button,
+                )
+                .size()
+                .x
+        };
+        let (pad, gap) = (
+            2.0 * ui.spacing().button_padding.x,
+            ui.spacing().item_spacing.x,
+        );
+        let mut need = w(&widgets::menu_label("File")) + pad + 4.0;
+        if !hits.is_empty() {
+            need += gap + w(&format!("🔑 {}", redact::summary(hits))) + pad;
+        }
+        need += match (
+            self.autosave && !self.write_failed,
+            self.dirty.is_some(),
+            &self.saved,
+        ) {
+            (true, true, _) => gap + w("Saving…"),
+            (false, true, _) => 2.0 * gap + w("Not saved") + w("Save") + w("Ctrl+S") + pad + 12.0,
+            (_, false, Some(t)) => gap + w(&format!("Saved {t}")),
+            (_, false, None) => 0.0,
+        };
+        need
     }
 
     /// Saving…, Not saved (with Save), or when it last was.
@@ -1817,11 +1873,13 @@ impl NotesTool {
                 .corner_radius(crate::theme::R_CONTROL),
             )
             .on_hover_text(if self.show_hits {
-                "Hidden in saves, copies and the Claude Handoff. Click to stop highlighting them \
-                 in the editor"
+                "Hidden in saves, copies and the Claude Handoff. What you redacted by hand stays \
+                 readable here only until is-alive closes. Click to stop highlighting them in \
+                 the editor."
             } else {
-                "Hidden in saves, copies and the Claude Handoff. Click to highlight them in the \
-                 editor"
+                "Hidden in saves, copies and the Claude Handoff. What you redacted by hand stays \
+                 readable here only until is-alive closes. Click to highlight them in the \
+                 editor."
             });
         if r.clicked() {
             self.show_hits = !self.show_hits;
@@ -1836,111 +1894,131 @@ impl NotesTool {
         // Stays open on a click inside, so Raw copy and Clear can ask twice.
         let stay = egui::containers::menu::MenuConfig::new()
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
-        egui::containers::menu::MenuButton::new("File ▾")
-            .config(stay)
-            .ui(ui, |ui| {
-                ui.set_min_width(240.0);
-                if (!self.autosave || self.write_failed)
-                    && ui
-                        .add_enabled(
-                            self.dirty.is_some(),
-                            egui::Button::new("Save").shortcut_text("Ctrl+S"),
-                        )
-                        .on_hover_text(format!("Save the notes, redacted, to {file}"))
+        egui::containers::menu::MenuButton::from_button(
+            egui::Button::new(widgets::menu_label("File"))
+                .min_size(egui::vec2(0.0, widgets::TARGET_H)),
+        )
+        .config(stay)
+        .ui(ui, |ui| {
+            ui.set_min_width(240.0);
+            if (!self.autosave || self.write_failed)
+                && ui
+                    .add_enabled(
+                        self.dirty.is_some(),
+                        egui::Button::new("Save").shortcut_text("Ctrl+S"),
+                    )
+                    .on_hover_text(format!("Save the notes, redacted, to {file}"))
+                    .clicked()
+            {
+                self.save_asked = true;
+                ui.ctx().request_repaint();
+                ui.close();
+            }
+            ui.add_enabled_ui(!empty, |ui| {
+                // Dated, so one visit's notes don't land on another's.
+                for (kind, name, keys, tip) in [
+                    (
+                        0,
+                        "Save as Markdown…",
+                        "Ctrl+Shift+S",
+                        "As written, for opening here or in any Markdown editor",
+                    ),
+                    (
+                        1,
+                        "Save as plain text…",
+                        "",
+                        "The marks taken out: for a ticket or an email",
+                    ),
+                    (
+                        2,
+                        "Save as web page…",
+                        "",
+                        "Formatted, photos included: to send, or print as PDF from the browser",
+                    ),
+                ] {
+                    if ui
+                        .add(egui::Button::new(name).shortcut_text(keys))
+                        .on_hover_text(format!("{tip}. Redacted"))
                         .clicked()
-                {
-                    self.save_asked = true;
-                    ui.ctx().request_repaint();
-                    ui.close();
+                    {
+                        self.save_as(kind);
+                        ui.close();
+                    }
                 }
-                ui.add_enabled_ui(!empty, |ui| {
-                    // Dated, so one visit's notes don't land on another's.
-                    for (kind, name, keys, tip) in [
-                        (
-                            0,
-                            "Save as Markdown…",
-                            "Ctrl+Shift+S",
-                            "As written, for opening here or in any Markdown editor",
-                        ),
-                        (
-                            1,
-                            "Save as plain text…",
-                            "",
-                            "The marks taken out: for a ticket or an email",
-                        ),
-                        (
-                            2,
-                            "Save as web page…",
-                            "",
-                            "Formatted, photos included: to send, or print as PDF from the browser",
-                        ),
-                    ] {
-                        if ui
-                            .add(egui::Button::new(name).shortcut_text(keys))
-                            .on_hover_text(format!("{tip}. Redacted"))
-                            .clicked()
-                        {
-                            self.save_as(kind);
-                            ui.close();
-                        }
-                    }
-                    ui.separator();
-                    if ui.button("Copy").on_hover_text("Copy, redacted").clicked() {
-                        widgets::copy(ui.ctx(), self.sanitized_plain());
-                        widgets::toast("Notes copied", true);
-                        ui.close();
-                    }
-                    if widgets::confirm_button(
-                        ui,
-                        "notes_raw_copy",
-                        true,
-                        "Raw copy",
-                        "Copy as written, nothing hidden",
-                    ) {
-                        widgets::copy(
-                            ui.ctx(),
-                            crate::theme::strip_emoji_styles(&self.photos.expand(&self.text)),
-                        );
-                        widgets::toast("Copied unredacted", false);
-                        ui.close();
-                    }
-                });
                 ui.separator();
                 if ui
-                    .add(egui::Button::new("Open…").shortcut_text("Ctrl+O"))
-                    .on_hover_text(
-                        "Open notes (.md, .txt) to put in Notes or read, a photo to add, or a \
-                         config file to read. Photos are not redacted: review them before \
-                         sharing.",
-                    )
+                    .button("Copy")
+                    .on_hover_text("Copy, redacted, each photo as its name (Photo 1, …)")
                     .clicked()
                 {
-                    self.open(ui.ctx());
+                    widgets::copy(ui.ctx(), self.sanitized_text_only());
+                    widgets::toast("Notes copied", true);
                     ui.close();
                 }
-                let mut on = self.autosave;
-                if ui
-                    .checkbox(&mut on, "Autosave")
-                    .on_hover_text(format!(
-                        "Save the notes, redacted, a moment after each change, to {file}. Off: \
+                if self.photos.len() > 0
+                    && ui
+                        .button("Copy with photos")
+                        .on_hover_text(
+                            "Copy, redacted, as Markdown with each photo in full (it can \
+                                 run to megabytes): for an editor that shows them",
+                        )
+                        .clicked()
+                {
+                    widgets::copy(ui.ctx(), self.sanitized_plain());
+                    widgets::toast("Notes copied with photos", true);
+                    ui.close();
+                }
+                if widgets::confirm_button(
+                    ui,
+                    "notes_raw_copy",
+                    true,
+                    "Raw copy",
+                    "Copy as written, nothing hidden",
+                ) {
+                    widgets::copy(
+                        ui.ctx(),
+                        crate::theme::strip_emoji_styles(&self.photos.expand(&self.text)),
+                    );
+                    widgets::toast("Copied unredacted", false);
+                    ui.close();
+                }
+            });
+            ui.separator();
+            if ui
+                .add(egui::Button::new("Open…").shortcut_text("Ctrl+O"))
+                .on_hover_text(
+                    "Open notes (.md, .txt) to put in Notes or read, a photo to add, or a \
+                         config file to read. Photos are not redacted: review them before \
+                         sharing.",
+                )
+                .clicked()
+            {
+                self.open(ui.ctx());
+                ui.close();
+            }
+            let mut on = self.autosave;
+            if ui
+                .checkbox(&mut on, "Autosave")
+                .on_hover_text(format!(
+                    "Save the notes, redacted, a moment after each change, to {file}. Off: \
                          only Save (Ctrl+S) writes them, and closing is-alive with changes not \
                          saved asks first."
-                    ))
-                    .changed()
-                {
-                    self.autosave = on;
-                    look.notes_autosave = on;
-                    crate::theme::save(look);
-                }
-                ui.separator();
-                if widgets::confirm_button(ui, "notes_clear", !empty, "Clear", "Empty the notes") {
-                    self.text.clear();
-                    self.changed(now);
-                    ui.close();
-                }
-            })
-            .0
-            .on_hover_text("Save, save as, copy, open, Autosave, clear");
+                ))
+                .changed()
+            {
+                self.autosave = on;
+                look.notes_autosave = on;
+                crate::theme::save(look);
+            }
+            ui.separator();
+            if widgets::confirm_button(ui, "notes_clear", !empty, "Clear", "Empty the notes") {
+                self.text.clear();
+                self.changed(now);
+                ui.close();
+            }
+        })
+        .0
+        .on_hover_text("Save, save as, copy, open, Autosave, clear");
     }
 
     /// Outline down the left: the headings, to jump to; the tasks; what's
@@ -2017,12 +2095,11 @@ impl NotesTool {
                 }
                 self.overrides_menu(ui);
                 let (words, lines) = (shape.words, shape.lines);
-                let s = |n: usize| if n == 1 { "" } else { "s" };
                 ui.add_space(10.0);
                 ui.weak(format!(
-                    "{words} word{} · {lines} line{}",
-                    s(words),
-                    s(lines)
+                    "{} · {}",
+                    widgets::plural(words, "word", "words"),
+                    widgets::plural(lines, "line", "lines")
                 ));
             });
     }
@@ -2420,7 +2497,8 @@ impl NotesTool {
                     return;
                 }
                 // Right-click in it: Copy selected text, or Copy all (as
-                // ⋯ Copy: redacted, photos by name, no emoji style marks).
+                // File ▾ › Copy: redacted, photos by name, no emoji style
+                // marks).
                 let key = egui::Id::new("notes preview");
                 crate::clip::block(ui, ui.clip_rect(), key);
                 if crate::clip::take_copy_all(ui.ctx(), key) {
@@ -2435,6 +2513,12 @@ impl NotesTool {
                 }
             });
     }
+}
+
+/// Split has room: a window at least `OPEN_FROM` wide and two panes of at
+/// least 280 in the `width` the page has (docs/dev/ui-layout.md).
+fn split_fits(ctx: &egui::Context, width: f32) -> bool {
+    ctx.content_rect().width() >= crate::nav::OPEN_FROM && width >= 560.0
 }
 
 /// How many emoji start in `range` (bytes), not counting redaction markers' 🔑.
@@ -2751,6 +2835,31 @@ mod tests {
         n.autosave = false;
         assert!(n.unsaved());
         assert!(n.unsaved_reason().contains("Autosave is off"));
+    }
+
+    /// Under 1100 points (or with no room for two panes) Split can't
+    /// show: Edit is lit and shown, Split greyed; wider, Split comes back.
+    #[test]
+    fn split_gives_way_to_edit_on_a_narrow_window() {
+        for (w, want) in [(1000.0, View::Edit), (1280.0, View::Split)] {
+            let ctx = egui::Context::default();
+            let mut n = notes("# Visit");
+            n.view = View::Split;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(w, 720.0),
+                )),
+                ..Default::default()
+            };
+            let mut shown = None;
+            for _ in 0..2 {
+                let mut out = ctx.run_ui(input.clone(), |ui| shown = Some(n.shown_view(ui)));
+                out.textures_delta.clear();
+            }
+            assert_eq!(shown, Some(want), "{w}");
+            assert_eq!(n.view, View::Split, "the pick is kept for a wider window");
+        }
     }
 
     fn notes(text: &str) -> NotesTool {

@@ -292,6 +292,20 @@ impl MapTabs {
         self.live.shows_sweep(src)
     }
 
+    /// The addresses of the live map's cards, built from the data here and
+    /// now (the map itself rebuilds only while it's on screen) with its
+    /// collapsed sites: where `find` would land. What On map in Sweep and
+    /// Results checks before it offers itself. Reads only.
+    pub fn live_ips(&self, src: &Sources) -> HashSet<std::net::Ipv4Addr> {
+        let input = self.live.input(src);
+        if input.is_empty() {
+            return HashSet::new();
+        }
+        let mut map = crate::map::build(&input);
+        map.close_sites(&self.live.closed);
+        map.nodes.iter().filter_map(|n| n.ip).collect()
+    }
+
     /// Keep every map's card runs going while another tab is shown.
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.live.poll(ctx);
