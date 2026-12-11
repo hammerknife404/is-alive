@@ -760,22 +760,22 @@ impl MapTabs {
         self.live.compare_with(s);
     }
 
-    /// Live, a sub-tab for each saved map, and Open…; true when Open… was
-    /// clicked. (Save is by the zoom controls.)
+    /// Live, a sub-tab for each saved map, and Open files…; true when it
+    /// was clicked. (Save is by the zoom controls.)
     fn bar_ui(&mut self, ui: &mut Ui, src: &Sources) -> bool {
         let mut ev = None;
         let mut open = false;
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .button("▾")
+                    .button("×")
                     .on_hover_text("Hide this bar (More › Saved maps opens it again)")
                     .clicked()
                 {
                     self.bar = false;
                 }
                 open = ui
-                    .add_enabled(!src.export.picking(), egui::Button::new("Open…"))
+                    .add_enabled(!src.export.picking(), egui::Button::new("Open files…"))
                     .on_hover_text(
                         "Open a saved map's .json (someone else's too: it keeps its date), or a \
                          backup, export or /mapnetwork map for the live map",
@@ -1227,7 +1227,13 @@ fn tab_menu(
             ui.close();
         }
     };
-    item(ui, true, "Rename", "Give it another name", TabEv::Rename(i));
+    item(
+        ui,
+        true,
+        "Rename…",
+        "Give it another name",
+        TabEv::Rename(i),
+    );
     item(
         ui,
         changed,
@@ -1259,9 +1265,9 @@ fn tab_menu(
     item(
         ui,
         true,
-        "Export JSON…",
-        "Save it as a file to share: Open… (here, in More or in Config Export) reads it, with \
-         its date",
+        "Save JSON…",
+        "Save it as a file to share: Open files… (in this bar, More › Open… or Config Export) \
+         reads it, with its date",
         TabEv::Export(i),
     );
     ui.separator();
@@ -1915,8 +1921,8 @@ mod tests {
         }
         let at = shown
             .iter()
-            .find(|(s, _)| s == "Open…")
-            .expect("Open… in the bar")
+            .find(|(s, _)| s == "Open files…")
+            .expect("Open files… in the bar")
             .1
             .center();
         let press = |pressed| egui::Event::PointerButton {

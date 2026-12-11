@@ -699,7 +699,7 @@ impl MapView {
             ui.spacing_mut().item_spacing.x = 4.0;
             let tall = vec2(0.0, crate::inspector::ICON.y);
             if ui
-                .add(egui::Button::new("Edit").min_size(tall))
+                .add(egui::Button::new("Edit…").min_size(tall))
                 .on_hover_text("Change it (N)")
                 .clicked()
             {

@@ -177,6 +177,7 @@ impl MapView {
     ) -> (Option<Action>, egui::Response, Option<egui::Response>) {
         let mut act = None;
         let mut menu = None;
+        let mut to_note = false;
         let n = &self.map.nodes[i];
         let accent = self.accent(n);
         let kept = self.is_kept(i);
@@ -236,10 +237,24 @@ impl MapView {
                     if pin.clicked() {
                         *ev = Some(PanelEv::Keep(i));
                     }
+                    // The card's note mark: a click brings its NOTE into view.
                     if self.note_of(i).is_some() {
-                        let (r, resp) = ui.allocate_exact_size(vec2(9.0, 11.0), Sense::hover());
-                        paint::note_glyph(ui.painter(), ui.visuals(), r, 1.0);
-                        resp.on_hover_text("Has a note (below)");
+                        let (r, resp) = ui.allocate_exact_size(insp::ICON, Sense::click());
+                        if resp.hovered() {
+                            ui.painter().rect_filled(
+                                r,
+                                crate::theme::R_CONTROL,
+                                ui.visuals().widgets.hovered.weak_bg_fill,
+                            );
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        let glyph = Rect::from_center_size(r.center(), vec2(9.0, 11.0));
+                        paint::note_glyph(ui.painter(), ui.visuals(), glyph, 1.0);
+                        let resp = resp.on_hover_text("Go to its note (below)");
+                        resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Go to note")
+                        });
+                        to_note = resp.clicked();
                     }
                 },
             );
@@ -387,13 +402,16 @@ impl MapView {
             if self.note_of(i).is_none() && !writing {
                 insp::section(ui, "Note");
                 if ui
-                    .add(egui::Button::new("Add note").min_size(vec2(0.0, insp::ICON.y)))
+                    .add(egui::Button::new("Add note…").min_size(vec2(0.0, insp::ICON.y)))
                     .on_hover_text("Write a note on this card (N)")
                     .clicked()
                 {
                     note_ev = Some(notes::NoteEv::Open(i));
                 }
             } else {
+                if to_note {
+                    ui.scroll_to_cursor(Some(egui::Align::TOP));
+                }
                 self.note_section(ui, i, edit, &mut note_ev);
             }
             if let Some(e) = note_ev {

@@ -321,7 +321,7 @@ pub struct MapView {
     pick_ip: Option<std::net::Ipv4Addr>,
     /// The canvas is narrow: Export is in More rather than beside Legend.
     export_in_menu: bool,
-    /// The toolbar has one row's room only without Scan: it's in More.
+    /// The toolbar has one row's room only without Sweep: it's in More.
     scan_in_menu: bool,
     /// A floating inspector leaves too little room: Layers and Legend are
     /// in More as well.
@@ -1881,7 +1881,7 @@ fn glow_strength(vis: &egui::Visuals) -> f32 {
     }
 }
 
-/// Open…'s tooltip, wherever the Map offers it.
+/// Open…'s (Open files…') tooltip, wherever the Map offers it.
 const OPEN_TIP: &str = "UniFi backups, SonicWall exports or reports, /mapnetwork maps (.dc.html) \
      or saved maps (.json), several at once: the Map redraws with them. (Or drop them on the \
      window.) Meraki configs open in Config Export: the Map doesn't draw them";
@@ -1900,12 +1900,13 @@ fn empty_state(ui: &mut Ui, src: &Sources) -> Option<Action> {
     let hit = widgets::empty_state(
         ui,
         "Nothing to map yet",
-        "Built from a Subnet Sweep, a UniFi or SonicWall backup, or a /mapnetwork map. A backup \
-         gives the real uplinks; a sweep alone can only place devices under the gateway. Meraki \
-         configs aren't drawn: they go into the Claude Handoff for Claude.",
+        "Built from a Subnet Sweep, or from files: a UniFi or SonicWall backup, a /mapnetwork map \
+         or a saved map. A backup gives the real uplinks; a sweep alone can only place devices \
+         under the gateway. Meraki configs aren't drawn: they go into the Claude Handoff for \
+         Claude.",
         &[
-            ("Scan this network", &scan_tip, subnet.is_some()),
-            ("Open a backup or map…", OPEN_TIP, !src.export.picking()),
+            ("Sweep this network", &scan_tip, subnet.is_some()),
+            ("Open files…", OPEN_TIP, !src.export.picking()),
         ],
     );
     let mut act = match hit {

@@ -855,7 +855,7 @@ The status row counts fail, warn and pass. Each row shows its worst finding; cli
 | `.wri` | SonicWall tech support report | Yes |
 | `.json` | Meraki MX configuration saved from the Dashboard API (see below) | No: Claude Handoff and JSON only |
 | `.dc.html`, or a zip holding one | A map made by Claude's `/mapnetwork` | Yes: it becomes the map |
-| `.json` | A saved map (the Map's **Export JSON…**, yours or a colleague's) | Opens on the Map as a saved map, keeping its date |
+| `.json` | A saved map (a saved map tab's **Save JSON…**, yours or a colleague's) | Opens on the Map as a saved map, keeping its date |
 
 Open them with **Open files…** (pick several at once if you like), from the Map (**More › Open…**, the same file dialog), by dropping them on the window (see [Dropping files](#dropping-files)), or with **Open with → is-alive**. Opening from Config Export keeps you here; a saved map opens on the Map. 🔒 Everything happens on this computer: nothing is uploaded.
 
@@ -974,11 +974,11 @@ A switch the map marks *inferred* or *scan-only* never wins over a confirmed one
 
 So a copier that leaves telnet open is a printer, not a network device, and an HP-range Poly phone with its own page is a phone, not an HP PC.
 
-A map with nothing to show says what it's built from (and that Meraki configs aren't drawn: they go into the Claude Handoff for Claude), and offers **Scan this network** (a sweep of this computer's subnet that fills the map as devices answer), **Open a backup or map…**, and links to the two example maps and a blank one.
+A map with nothing to show says what it's built from (and that Meraki configs aren't drawn: they go into the Claude Handoff for Claude), and offers **Sweep this network** (a sweep of this computer's subnet that fills the map as devices answer), **Open files…**, and links to the two example maps and a blank one.
 
 ### Opening files on the Map
 
-**Open a backup or map…** on the empty map, **More › Open…** and the saved maps bar's **Open…** all show the same file dialog as Config Export's **Open file…**, with every kind it reads: UniFi backups, SonicWall exports and reports, Meraki configs, `/mapnetwork` maps (`.dc.html`, or a zip holding one) and saved maps (`.json`). Pick several at once if you like. You stay on the Map:
+**Open files…** on the empty map and in the saved maps bar, and **More › Open…**, all show the same file dialog as Config Export's **Open files…**, with every kind it reads: UniFi backups, SonicWall exports and reports, Meraki configs, `/mapnetwork` maps (`.dc.html`, or a zip holding one) and saved maps (`.json`). Pick several at once if you like. You stay on the Map:
 
 - **Backups, exports and `/mapnetwork` maps** are read by [Config Export](#10-config-export) (they get its sub-tabs too) and the live map redraws with them. While a file is read, *Reading …* and its name show under the toolbar.
 - **A saved map** opens as a saved map (see *Undo and saved maps*, below). One of this site's own saved maps shows its tab rather than a second copy.
@@ -1005,7 +1005,7 @@ Nothing sits above the map: its controls float over its top edge, so the map has
 |---|---|
 | **Find** | Find a card by name, IP, MAC, vendor or its note; **Enter** selects the first match |
 | **Sites / Cluster / Tree / Zones** | The layout (below); your choice is remembered. On a laptop-sized window (under about 1360 points wide), or with Layers open, they fold into one drop-down, so the toolbar fits beside a card's inspector and doesn't change when you pick one |
-| **Scan** | Sweep this computer's subnet again and update the map as devices answer |
+| **Sweep** | Sweep this computer's subnet again and update the map as devices answer |
 | **↩ / ↪** | Undo or redo your last change to the map; the tooltip says what (*Undo: move 3 cards*) |
 | **⚠ 2 high · 4 med** | The map's findings, worst first: click to open **Layers** (below) at its **ACTION ITEMS**; click again to close it. Only there when the map has findings |
 | **More ▾** | Everything used less often (below) |
@@ -1150,12 +1150,12 @@ Each swatch is drawn exactly as the map draws it. Hover an entry for a word on i
   | A saved map with changes (**•**) | Writes the changes into it |
   | A saved map with no changes | Greyed out: nothing to save |
 
-- **The bar along the bottom** lists them: **Live** (the map from the sweep and the files loaded now), then a tab for each saved map. Click one to open it. A **•** after its name means it has changed since it was saved; closing is-alive then asks first (**Save** writes every changed saved map, with the notes if they need saving too; **Don't save** or **Cancel**), and a map that couldn't be written stays open with its changes. The bar opens by itself once a map is saved; **▾** hides it and **More › Saved maps** shows it again.
-- **Right-click a tab** to **Rename** it, **Update with current** (keep its changes, or replace it with the map showing), **Duplicate**, **Export JSON…** to share it, or **Delete…** it.
-- **Open…** (here, in **More** or in Config Export, or dropping the file on the window) opens a saved map's `.json`, someone else's too, as a new tab; the same dialog opens backups, exports and `/mapnetwork` maps for the live map. A saved map opened from a file keeps the date it was saved (in its tab's tooltip and in **Compare**), so a colleague's map from last month isn't taken for today's visit. It's copied into this site's saved maps; if one already has its name, it gets a number: *HQ visit (2)*.
+- **The bar along the bottom** lists them: **Live** (the map from the sweep and the files loaded now), then a tab for each saved map. Click one to open it. A **•** after its name means it has changed since it was saved; closing is-alive then asks first (**Save** writes every changed saved map, with the notes if they need saving too; **Don't save** or **Cancel**), and a map that couldn't be written stays open with its changes. The bar opens by itself once a map is saved; its **×** hides it and **More › Saved maps** shows it again.
+- **Right-click a tab** to **Rename…** it, **Update with current** (keep its changes, or replace it with the map showing), **Duplicate**, **Save JSON…** to share it, or **Delete…** it.
+- **Open files…** (here, **More › Open…** or Config Export, or dropping the file on the window) opens a saved map's `.json`, someone else's too, as a new tab; the same dialog opens backups, exports and `/mapnetwork` maps for the live map. A saved map opened from a file keeps the date it was saved (in its tab's tooltip and in **Compare**), so a colleague's map from last month isn't taken for today's visit. It's copied into this site's saved maps; if one already has its name, it gets a number: *HQ visit (2)*.
 - **Right-click a tab › What it is** marks it **As found** (what was discovered on a network), a **Plan** (drawn by hand: a network to build) or **Training** (made up for practice). A plan or a training map says so on its tab, under the map's toolbar and under the title of an exported picture or draw.io diagram, so it's never taken for what was found; a map saved from the blank example starts as a plan. A card drawn by hand has a *drawn* chip (*drawn link* when only its link up was), in exported pictures and draw.io diagrams too; a client's tile carries no chips, so hover it or open its inspector. A training map's answer key is never shown, only how many faults it holds (in the tab's tooltip), and a file made for a purpose this version doesn't know isn't opened.
 
-A saved map doesn't change with the files: **Reload** and **Clients** are greyed out on it, while **Scan** goes back to Live and sweeps. Saved maps are kept in the `maps` folder beside the settings, one `.json` file each.
+A saved map doesn't change with the files: **Reload** and **Clients** are greyed out on it, while **Sweep** goes back to Live and sweeps. Saved maps are kept in the `maps` folder beside the settings, one `.json` file each.
 
 ### Compare with the last visit
 
@@ -1230,7 +1230,7 @@ Each selected card gets a section, newest on top. A whole site or role box picke
 - **Action items:** the card's own warnings and the findings that name it.
 - **Details:** its IP (when the line under its name says something else), MAC and what saw it (sweep, backup, map), then everything the source said about it. Each line shows once. A device that answers the sweep on a second address with the same MAC (an alias, a second IP on one network card) stays one card, and that address's lines start with *Also at 10.0.0.252:*.
 - **Open ports**, each with what it's for (`22 ssh`, `443 https`).
-- **Note:** the note you wrote on it, with **Edit** and **Remove**, and where it's kept (see below); **Add note** starts one.
+- **Note:** the note you wrote on it, with **Edit…** and **Remove**, and where it's kept (see below); **Add note…** starts one. On a card with a note, the note mark beside 📌 at the top brings it into view.
 - **Connections:** its uplink and what hangs off it; click one to show that card, **Ctrl+click** to add it to the selection.
 
 **Copy all details**, **Wake** and the rest are in **⋯**. Every value in the inspector can be selected and copied too: right-click it for **Copy**.
@@ -1239,7 +1239,7 @@ With several cards selected, the inspector's header says how many and offers **T
 
 ### Notes on cards
 
-Write a few lines on a card: where the spare is, who to call before rebooting it, what you changed. **Add note…** on its right-click menu (or ⋯), **Add note** in its inspector, **N** with one card selected, or a double-click on a card's note mark opens the editor in the card's inspector. Up to 2,000 characters, several lines; **Save** (**Ctrl+Enter**) keeps it, **Cancel** (**Esc**) leaves it as it was. Starting a note on another card while one is open saves what you typed first, and so does its card leaving the map (a new sweep, a site folded): the note is there when the card comes back. Several cards selected: **Add note to N cards…** writes one note onto each.
+Write a few lines on a card: where the spare is, who to call before rebooting it, what you changed. **Add note…** on its right-click menu (or ⋯) or in its inspector, **N** with one card selected, or a double-click on a card's note mark opens the editor in the card's inspector. Up to 2,000 characters, several lines; **Save** (**Ctrl+Enter**) keeps it, **Cancel** (**Esc**) leaves it as it was. Starting a note on another card while one is open saves what you typed first, and so does its card leaving the map (a new sweep, a site folded): the note is there when the card comes back. Several cards selected: **Add note to N cards…** writes one note onto each.
 
 A card with a note has a small folded sheet on its top edge, at every zoom, and **Has a note** in the legend. Hovering the card shows the note's first lines; **Search** finds it; **Copy all details** and the exports carry it.
 
@@ -1938,7 +1938,7 @@ sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
 | DNS Lookup's WHOIS: *Cannot reach …:43* | The network blocks outbound TCP port 43: try from another network |
 | Advanced: blacklists *couldn't check* | Those lists refuse public resolvers: set **Options › Resolver** to the office's DNS |
 | Speed Test blocked or 403 | Web filtering, or Cloudflare rate-limiting: use **Download a file** with a server from **Servers** |
-| Map empty | Nothing seen yet: **Scan this network**, or open a backup in Config Export |
+| Map empty | Nothing seen yet: **Sweep this network**, or **Open files…** for a backup or map |
 | Status bar WAN says *unknown* | No internet, or OpenDNS blocked; *not looked up* means it's turned off in Settings |
 | Security software alerts during a scan | Expected: agree scans with the site and use the **Gentle** speed |
 

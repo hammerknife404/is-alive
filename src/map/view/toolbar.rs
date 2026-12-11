@@ -1,5 +1,5 @@
 //! The controls floating over the Map: the toolbar at the canvas's top left
-//! (find, the layout, Scan, undo and redo, the findings, More for the rest),
+//! (find, the layout, Sweep, undo and redo, the findings, More for the rest),
 //! Layers, Legend and Export at its top right, and what the map needs to
 //! say (a plan, the accuracy note, a sweep's progress) under the toolbar.
 //! The canvas keeps the whole window; nothing sits in rows above it.
@@ -282,7 +282,7 @@ impl MapView {
             act = Some(Action::Layout(m));
         }
         ui.separator();
-        // With no room for it on the row, Scan is in More.
+        // With no room for it on the row, Sweep is in More.
         self.scan_in_menu = tight;
         if !empty && !tight && self.scan_button(ui, src) {
             act = Some(Action::Sweep);
@@ -403,7 +403,7 @@ impl MapView {
         picked
     }
 
-    /// Scan: sweep this machine's subnet; true when clicked.
+    /// Sweep: this machine's subnet; true when clicked.
     fn scan_button(&self, ui: &mut Ui, src: &Sources) -> bool {
         let subnet = src
             .info
@@ -419,7 +419,7 @@ impl MapView {
         };
         ui.add_enabled(
             src.info.lan.is_some() && !src.sweep.is_running(),
-            egui::Button::new("Scan"),
+            egui::Button::new("Sweep"),
         )
         .on_hover_text(&tip)
         .on_disabled_hover_text(if src.sweep.is_running() {
@@ -823,7 +823,7 @@ fn examples_items(ui: &mut Ui, src: &Sources) -> Option<Action> {
             ui.separator();
             if ui
                 .button("Close the example")
-                .on_hover_text("Back to this network's map (a Scan closes it too)")
+                .on_hover_text("Back to this network's map (a sweep closes it too)")
                 .clicked()
             {
                 picked = Some(Action::CloseExample);
@@ -968,7 +968,7 @@ mod tests {
                     for _ in 0..2 {
                         shown = frame_at(&ctx, &mut v, &src, vec![], size);
                     }
-                    let b = at(&shown, "Open a backup or map…");
+                    let b = at(&shown, "Open files…");
                     let (_, act) = click_act(&ctx, &mut v, &src, b, size);
                     assert!(matches!(act, Some(Action::Open)), "empty state at {size:?}");
                 }

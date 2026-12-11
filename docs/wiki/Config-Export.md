@@ -58,4 +58,4 @@ A `/mapnetwork` map (`.dc.html`, or a zip holding one, such as a handoff zip you
 
 ## Saved maps
 
-A saved map's `.json` (the Map's **Export JSON…**, yours or a colleague's) opened here goes to the [[Map]] as a saved map, and the Map comes on screen. It keeps the date it was saved, so **Compare** doesn't take a colleague's old map for today's visit.
+A saved map's `.json` (a saved map tab's **Save JSON…**, yours or a colleague's) opened here goes to the [[Map]] as a saved map, and the Map comes on screen. It keeps the date it was saved, so **Compare** doesn't take a colleague's old map for today's visit.
