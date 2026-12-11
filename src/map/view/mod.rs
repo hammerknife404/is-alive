@@ -86,7 +86,7 @@ enum PanelEv {
     Drop(usize),
     /// The pin: keep it selected, or not.
     Keep(usize),
-    /// Run a spot check from the card.
+    /// Run a quick check from the card.
     Run(usize, Tool),
     /// Stop a card's run, keeping what it found.
     Stop(usize, Tool),
@@ -235,7 +235,7 @@ pub struct MapView {
     side: bool,
     /// The section Layers brings into view next frame, if one.
     side_jump: Option<sidebar::SideJump>,
-    /// Spot checks run from cards, with their results.
+    /// Quick checks run from cards, with their results.
     runs: CardRuns,
     /// The layout mode picked; None until one is (then Sites when the map
     /// has sites, else Cluster).
