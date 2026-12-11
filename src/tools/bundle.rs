@@ -284,22 +284,19 @@ impl BundleTool {
             self.site = crate::input::line(name, crate::input::Field::Text.max());
         }
         let mut open = self.open;
-        let mut ask = None;
-        widgets::compact_title(ctx, || {
-            egui::Window::new("Claude Handoff")
-                .pivot(egui::Align2::CENTER_CENTER)
-                .default_pos(ctx.content_rect().center())
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_width(600.0)
-                .show(ctx, |ui| {
-                    ui.set_width(600.0);
-                    ask = self.wizard(ui, &src, running);
-                });
-        });
+        let ask = widgets::window(
+            ctx,
+            "handoff",
+            "Claude Handoff",
+            &mut open,
+            |w| w.resizable(false).default_width(600.0),
+            |ui| {
+                ui.set_width(600.0);
+                self.wizard(ui, &src, running)
+            },
+        );
         self.open = open;
-        ask
+        ask.flatten()
     }
 
     /// Step 3's ranges start from Subnet Sweep's Ranges (else this

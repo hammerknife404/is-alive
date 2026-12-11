@@ -72,7 +72,7 @@ pub fn chapter_of(tab: Tab) -> usize {
         Tab::Trace => "Traceroute",
         Tab::Sweep => "Subnet Sweep",
         Tab::Dns => "DNS Lookup",
-        Tab::Advanced => "Advanced",
+        Tab::Advanced => "Domain Health",
         Tab::Export => "Config Export",
         Tab::Map => "Map",
         Tab::Notes => "Notes",
@@ -248,21 +248,21 @@ impl Manual {
         s.attention = false;
         let mut open = true;
         let screen = ctx.content_rect();
-        widgets::compact_title(ctx, || {
-            egui::Window::new("Manual")
-                .open(&mut open)
-                .collapsible(false)
-                .default_rect(egui::Rect::from_center_size(
-                    screen.center(),
-                    egui::vec2(
-                        (screen.width() - 80.0).clamp(560.0, 940.0),
-                        (screen.height() - 120.0).clamp(300.0, 640.0),
-                    ),
+        widgets::window(
+            ctx,
+            "manual",
+            "Manual",
+            &mut open,
+            |w| {
+                w.default_size(egui::vec2(
+                    (screen.width() - 80.0).clamp(560.0, 940.0),
+                    (screen.height() - 120.0).clamp(300.0, 640.0),
                 ))
                 .min_size([560.0, 300.0])
                 .max_size(screen.size() - egui::vec2(24.0, 24.0))
-                .show(ctx, |ui| s.body(ui));
-        });
+            },
+            |ui| s.body(ui),
+        );
         if !open {
             s.open = false;
         }

@@ -135,11 +135,24 @@ fn links(tab: Tab, tab_name: &str) -> [(&'static str, Vec<Link>); 2] {
 /// returns the manual's chapter to show.
 pub fn menu(ui: &mut egui::Ui, tab: Tab, tab_name: &str) -> Option<usize> {
     ui.set_min_width(380.0);
-    let mut chapter = None;
-    ui.horizontal(|ui| {
-        ui.label(egui::RichText::new("Help").strong());
+    crate::widgets::popover_header(ui, "Help", |ui| {
         ui.weak(format!("v{VERSION}"));
     });
+    // A menu stops at the window's edge: on a short window the entries
+    // scroll under the header, as Settings' do.
+    let room = (ui.ctx().content_rect().height() - 110.0).max(160.0);
+    let scroll = &mut ui.spacing_mut().scroll;
+    scroll.floating_allocated_width = scroll.bar_width + 4.0;
+    egui::ScrollArea::vertical()
+        .id_salt("help_menu")
+        .max_height(room)
+        .show(ui, |ui| entries(ui, tab, tab_name))
+        .inner
+}
+
+/// The Help menu's entries, under their headings.
+fn entries(ui: &mut egui::Ui, tab: Tab, tab_name: &str) -> Option<usize> {
+    let mut chapter = None;
     for (heading, group) in links(tab, tab_name) {
         ui.separator();
         ui.weak(egui::RichText::new(heading).small());

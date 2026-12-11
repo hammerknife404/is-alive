@@ -1,6 +1,7 @@
-//! Site Report (Report… in the title bar): one web page that documents the
-//! visit, put together from what the other tabs hold. The page itself is
-//! written by `crate::report`; this is the window that picks what goes in.
+//! Site report (the nav's VISIT row, or the site menu): one web page that
+//! documents the visit, put together from what the other tabs hold. The
+//! page itself is written by `crate::report`; this is the window that
+//! picks what goes in.
 
 use crate::log::Log;
 use crate::map::view::MapTabs;
@@ -68,7 +69,7 @@ impl ReportTool {
         self.preview = None;
     }
 
-    /// The Site Report window; call every frame.
+    /// The Site report window; call every frame.
     pub fn window(&mut self, ctx: &egui::Context, src: Sources) {
         if !self.open {
             return;
@@ -93,18 +94,51 @@ impl ReportTool {
             self.title = crate::input::line(t, crate::input::Field::Text.max());
         }
         let mut open = self.open;
-        widgets::compact_title(ctx, || {
-            egui::Window::new("Site Report")
-                .open(&mut open)
-                .collapsible(false)
-                .resizable(false)
-                .default_width(560.0)
-                .show(ctx, |ui| self.body(ui, &src));
-        });
+        widgets::window(
+            ctx,
+            "report",
+            "Site report",
+            &mut open,
+            |w| w.resizable(false).default_width(560.0),
+            |ui| {
+                ui.set_width(560.0);
+                self.body(ui, &src);
+            },
+        );
         self.open = open;
     }
 
+    /// What goes in (scrolling on a short window), then Save report… in
+    /// a row of its own at the foot, always on screen.
     fn body(&mut self, ui: &mut Ui, src: &Sources) {
+        // The window's title bar, its margins and the foot row: the rest of
+        // the window's height is the parts', so the foot stays on screen at
+        // 400 points tall.
+        let room = (ui.ctx().content_rect().height() - 150.0).max(120.0);
+        let chosen = egui::ScrollArea::vertical()
+            .id_salt("report_parts")
+            .max_height(room)
+            .auto_shrink([false, true])
+            .show(ui, |ui| self.parts_ui(ui, src))
+            .inner;
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.weak("A web page: opens in any browser, prints to PDF from there.");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let save = ui
+                    .add_enabled(chosen, widgets::primary("Save report…"))
+                    .on_hover_text("Save the page; open it in a browser to read, send or print")
+                    .on_disabled_hover_text("Nothing to report yet");
+                if save.clicked() {
+                    self.save(src);
+                }
+            });
+        });
+    }
+
+    /// The title and the parts to include, with what each holds; whether
+    /// anything ticked has something in it.
+    fn parts_ui(&mut self, ui: &mut Ui, src: &Sources) -> bool {
         ui.weak(
             "One web page that documents the visit: for the client, the ticket or the next \
              technician.",
@@ -168,8 +202,8 @@ impl ReportTool {
                     "Infrastructure",
                     map.map(|m| {
                         format!(
-                            "{} device(s): role, IP, MAC, vendor, uplink, open ports, card notes",
-                            m.devices.len() - clients
+                            "{}: role, IP, MAC, vendor, uplink, open ports, card notes",
+                            widgets::plural(m.devices.len() - clients, "device", "devices")
                         )
                     }),
                     NO_MAP,
@@ -179,7 +213,10 @@ impl ReportTool {
                     &mut self.use_clients,
                     "Clients",
                     (clients > 0).then(|| {
-                        format!("{clients} client(s): every one known, whatever the map shows")
+                        format!(
+                            "{}: every one known, whatever the map shows",
+                            widgets::plural(clients, "client", "clients")
+                        )
                     }),
                     "No clients on the map",
                 );
@@ -196,10 +233,14 @@ impl ReportTool {
                 part_row(
                     ui,
                     &mut self.use_results,
-                    "Test results",
+                    "Results log",
                     (runs > 0).then(|| match targets.is_empty() {
-                        true => format!("{runs} run(s)"),
-                        false => format!("{runs} run(s): {}", targets.join(", ")),
+                        true => widgets::plural(runs, "run", "runs"),
+                        false => format!(
+                            "{}: {}",
+                            widgets::plural(runs, "run", "runs"),
+                            targets.join(", ")
+                        ),
                     }),
                     "Nothing in Results yet",
                 );
@@ -226,27 +267,14 @@ impl ReportTool {
         );
         if !risky.is_empty() {
             ui.separator();
-            ui.label(
-                RichText::new(format!("⚠ The notes still hold {}", risky.join(", ")))
-                    .color(ui.visuals().warn_fg_color),
-            )
-            .on_hover_text(
-                "Notes are redacted only where you marked a value in Notes. Mark these \
-                 (or take them out) before saving if the client shouldn't see them, or \
-                 untick Tech notes.",
-            );
+            widgets::warning(ui, &format!("The notes still hold {}", risky.join(", ")))
+                .on_hover_text(
+                    "Notes are redacted only where you marked a value in Notes. Mark these \
+                     (or take them out) before saving if the client shouldn't see them, or \
+                     untick Tech notes.",
+                );
         }
-        ui.separator();
-        ui.horizontal(|ui| {
-            let save = ui
-                .add_enabled(chosen, egui::Button::new("Save report…"))
-                .on_hover_text("Save the page; open it in a browser to read, send or print")
-                .on_disabled_hover_text("Nothing to report yet");
-            if save.clicked() {
-                self.save(src);
-            }
-        });
-        ui.weak("A web page: opens in any browser, and prints to PDF from there.");
+        chosen
     }
 
     fn parts(&self) -> Parts {

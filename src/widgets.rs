@@ -9,7 +9,14 @@ use std::time::{Duration, Instant};
 /// "Saved notes.md"), or an error. Any thread can raise one.
 static TOASTS: Mutex<Vec<(String, bool, Instant)>> = Mutex::new(Vec::new());
 static CTX: OnceLock<egui::Context> = OnceLock::new();
+/// Seconds a toast stays: a confirmation briefly; an error long enough to
+/// read why, and longer while the pointer is on it.
 const TOAST_FOR: f32 = 2.4;
+const ERROR_FOR: f32 = 7.0;
+
+fn toast_for(ok: bool) -> f32 {
+    if ok { TOAST_FOR } else { ERROR_FOR }
+}
 
 /// Hash of the last text this app put on the clipboard, so exit clears
 /// only our own copy, never something copied from another app since.
@@ -109,7 +116,7 @@ pub fn toast(text: impl Into<String>, ok: bool) {
         // The same message again (a paste repeated) shows once, afresh.
         t.retain(|x| x.0 != text || x.1 != ok);
         t.push((text, ok, Instant::now()));
-        t.retain(|x| x.2.elapsed().as_secs_f32() < TOAST_FOR);
+        t.retain(|x| x.2.elapsed().as_secs_f32() < toast_for(x.1));
         let n = t.len();
         if n > 3 {
             t.drain(..n - 3);
@@ -121,12 +128,15 @@ pub fn toast(text: impl Into<String>, ok: bool) {
 }
 
 /// Draw the toasts over everything, newest at the bottom; call once a frame.
+/// A long one wraps to the window; one under the pointer holds still
+/// until the pointer leaves it.
 pub fn show_toasts(ctx: &egui::Context) {
     let Ok(mut list) = TOASTS.lock() else { return };
-    list.retain(|x| x.2.elapsed().as_secs_f32() < TOAST_FOR);
+    list.retain(|x| x.2.elapsed().as_secs_f32() < toast_for(x.1));
     if list.is_empty() {
         return;
     }
+    let pointer = ctx.pointer_hover_pos();
     let painter = ctx.layer_painter(egui::LayerId::new(
         egui::Order::Tooltip,
         egui::Id::new("toasts"),
@@ -134,20 +144,32 @@ pub fn show_toasts(ctx: &egui::Context) {
     let vis = ctx.global_style().visuals.clone();
     let screen = ctx.content_rect();
     let mut y = screen.bottom() - 40.0;
-    for (text, good, at) in list.iter().rev() {
-        let age = at.elapsed().as_secs_f32();
-        // In quickly, rising a few points; out over the last 0.4 s.
-        let (a, rise) = toast_look(age, crate::theme::moves());
-        let (icon, colour) = if *good { ("✔", ok()) } else { ("⚠", bad()) };
-        let g = painter.layout_no_wrap(
-            format!("{icon}  {text}"),
+    let wrap = (screen.width() - 80.0).clamp(200.0, 720.0);
+    for (text, good, at) in list.iter_mut().rev() {
+        let life = toast_for(*good);
+        let mut age = at.elapsed().as_secs_f32();
+        let g = painter.layout(
+            format!("{}  {text}", if *good { "✔" } else { "⚠" }),
             egui::FontId::proportional(crate::theme::BODY),
             vis.strong_text_color(),
+            wrap,
         );
-        let r = egui::Rect::from_center_size(
-            egui::pos2(screen.center().x, y + rise),
-            g.size() + egui::vec2(28.0, 14.0),
+        let size = g.size() + egui::vec2(28.0, 14.0);
+        // Under the pointer it holds, fully there, before its fade-out.
+        let at_rest = egui::Rect::from_center_size(
+            // Its foot where a one-line toast's is: a longer one grows up.
+            egui::pos2(screen.center().x, y + 16.0 - size.y / 2.0),
+            size,
         );
+        if pointer.is_some_and(|p| at_rest.contains(p)) && age > TOAST_IN {
+            let hold = age.min(life - TOAST_OUT - 1.0).max(TOAST_IN);
+            *at = Instant::now() - Duration::from_secs_f32(hold);
+            age = hold;
+        }
+        // In quickly, rising a few points; out over the last 0.4 s.
+        let (a, rise) = toast_look(age, life, crate::theme::moves());
+        let colour = if *good { ok() } else { bad() };
+        let r = at_rest.translate(egui::vec2(0.0, rise));
         painter.add(
             egui::Shadow {
                 offset: [0, 4],
@@ -174,7 +196,9 @@ pub fn show_toasts(ctx: &egui::Context) {
     // Frames only while one fades in or out; between the two a toast
     // holds still, and the window with it. One more as the next change
     // (a fade-out starting, the last one gone) comes due.
-    let ages = list.iter().map(|x| x.2.elapsed().as_secs_f32());
+    let ages = list
+        .iter()
+        .map(|x| (x.2.elapsed().as_secs_f32(), toast_for(x.1)));
     let (fading, next) = toast_frames(ages, crate::theme::moves());
     if fading {
         ctx.request_repaint();
@@ -188,31 +212,29 @@ const TOAST_IN: f32 = crate::theme::QUICK;
 const TOAST_OUT: f32 = 0.4;
 
 /// How see-through (0 to 1) and how far below its place a toast of `age`
-/// seconds is. Fully there at once, and gone at once, while nothing moves.
-fn toast_look(age: f32, moves: bool) -> (f32, f32) {
+/// seconds, staying `life`, is. Fully there at once, and gone at once,
+/// while nothing moves.
+fn toast_look(age: f32, life: f32, moves: bool) -> (f32, f32) {
     if !moves {
         return (1.0, 0.0);
     }
     let come = crate::theme::ease(age / TOAST_IN);
-    let go = ((TOAST_FOR - age) / TOAST_OUT).clamp(0.0, 1.0);
+    let go = ((life - age) / TOAST_OUT).clamp(0.0, 1.0);
     (come * go, 6.0 * (1.0 - come))
 }
 
-/// Whether any toast (given their ages) is mid-fade now, so the next
-/// frame is wanted at once; and otherwise how long until one is.
-fn toast_frames(ages: impl Iterator<Item = f32>, moves: bool) -> (bool, Option<f32>) {
+/// Whether any toast (given their ages and how long each stays) is
+/// mid-fade now, so the next frame is wanted at once; and otherwise how
+/// long until one is.
+fn toast_frames(ages: impl Iterator<Item = (f32, f32)>, moves: bool) -> (bool, Option<f32>) {
     let (mut fading, mut next) = (false, None::<f32>);
-    for age in ages {
-        let out_at = TOAST_FOR - TOAST_OUT;
-        if moves && (age < TOAST_IN || (age >= out_at && age < TOAST_FOR)) {
+    for (age, life) in ages {
+        let out_at = life - TOAST_OUT;
+        if moves && (age < TOAST_IN || (age >= out_at && age < life)) {
             fading = true;
         }
         // Still: the only change left is its going.
-        let due = if moves && age < out_at {
-            out_at
-        } else {
-            TOAST_FOR
-        } - age;
+        let due = if moves && age < out_at { out_at } else { life } - age;
         next = Some(next.map_or(due, |n| n.min(due)));
     }
     (fading, next.map(|n| n.max(0.0) + 0.01))
@@ -266,6 +288,105 @@ pub fn esc_for_text_or_menu(ctx: &egui::Context) -> bool {
         && ctx
             .data(|d| d.get_temp::<bool>(esc_id("text or menu")))
             .unwrap_or(false)
+}
+
+/// The windows `window` drew last frame, and the frame each was drawn in.
+fn open_windows(ctx: &egui::Context) -> Vec<egui::Id> {
+    let n = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<Vec<(egui::Id, u64)>>(esc_id("windows")))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, at)| at + 1 >= n)
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// Call once, at the start of every frame, before anything is drawn: an
+/// Esc with one of `window`'s windows open (and no text box, menu or
+/// dialog to take it first) is the top window's. It's taken out of the
+/// frame, so nothing drawn under the window (a floating inspector, the
+/// Map's selection, a run) acts on it as well.
+pub fn windows_take_esc(ctx: &egui::Context) {
+    let open = open_windows(ctx);
+    let pressed = ctx.input(|i| i.key_pressed(egui::Key::Escape) && i.modifiers.is_none());
+    if open.is_empty()
+        || !pressed
+        || esc_for_text_or_menu(ctx)
+        || egui::Popup::is_any_open(ctx)
+        || ctx.memory(|m| m.top_modal_layer().is_some())
+    {
+        return;
+    }
+    let top = ctx.memory(|m| {
+        m.layer_ids()
+            .filter(|l| l.order == egui::Order::Middle && open.contains(&l.id))
+            .last()
+            .map(|l| l.id)
+    });
+    let Some(top) = top.or_else(|| open.last().copied()) else {
+        return;
+    };
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let n = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(esc_id("window esc"), (top, n)));
+}
+
+/// A window over the app (the Claude Handoff, the Site report, the manual,
+/// a certificate), all alike: a compact title bar, centred over the app
+/// when it opens, and closed by its × or by Esc (`windows_take_esc`).
+/// While it's open, Esc is the window's, not a run's behind it. `shape`
+/// sets the rest (width, resizing); what `add` returns, while it's open.
+pub fn window<R>(
+    ctx: &egui::Context,
+    id: &str,
+    title: impl Into<egui::WidgetText>,
+    open: &mut bool,
+    shape: impl FnOnce(egui::Window<'_>) -> egui::Window<'_>,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
+    let id = egui::Id::new(("window", id));
+    let n = ctx.cumulative_pass_nr();
+    if !*open {
+        return None;
+    }
+    if ctx.data(|d| d.get_temp::<(egui::Id, u64)>(esc_id("window esc"))) == Some((id, n)) {
+        *open = false;
+        return None;
+    }
+    ctx.data_mut(|d| {
+        let list = d.get_temp_mut_or_default::<Vec<(egui::Id, u64)>>(esc_id("windows"));
+        list.retain(|(w, at)| *w != id && at + 1 >= n);
+        list.push((id, n));
+    });
+    floating_open(ctx);
+    let mut shown = true;
+    let mut out = None;
+    compact_title(ctx, || {
+        let w = egui::Window::new(title)
+            .id(id)
+            .open(&mut shown)
+            .collapsible(false)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center());
+        out = shape(w).show(ctx, add).and_then(|r| r.inner);
+    });
+    *open = shown;
+    out
+}
+
+/// The top line of a popover (Settings, Help, Which port): its name,
+/// strong, whatever `add` puts beside it, and a × at the right that closes
+/// it (as a click outside or Esc does).
+pub fn popover_header(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).strong());
+        add(ui);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::inspector::icon_button(ui, "×", "Close (Esc)").clicked() {
+                ui.close();
+            }
+        });
+    });
 }
 
 /// Esc was pressed now and nothing before a run wants it.
@@ -332,6 +453,25 @@ pub fn segmented<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
             ui.horizontal(add).inner
         })
         .inner
+}
+
+/// A tick box with `theme::R_TICK` corners: egui rounds it as it does a
+/// button, and at a button's radius a 14-point box reads as a radio button.
+pub fn tick(ui: &mut Ui, enabled: bool, b: egui::Checkbox<'_>) -> egui::Response {
+    let before = ui.visuals().widgets.clone();
+    let w = &mut ui.visuals_mut().widgets;
+    for s in [
+        &mut w.noninteractive,
+        &mut w.inactive,
+        &mut w.hovered,
+        &mut w.active,
+        &mut w.open,
+    ] {
+        s.corner_radius = egui::CornerRadius::same(crate::theme::R_TICK);
+    }
+    let r = ui.add_enabled(enabled, b);
+    ui.visuals_mut().widgets = before;
+    r
 }
 
 /// The label of a button that opens a menu: its name and the one arrow
@@ -564,12 +704,13 @@ pub fn progress(ui: &mut Ui, done: usize, total: usize, since: std::time::Instan
     ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).text(text));
 }
 
+/// "45 s", "1 min 5 s", "1 h 2 min": as Results gives a run's length.
 fn fmt_secs(s: f64) -> String {
     let s = s.ceil() as u64;
-    if s < 60 {
-        format!("{s} s")
-    } else {
-        format!("{}m {:02}s", s / 60, s % 60)
+    match s {
+        0..60 => format!("{s} s"),
+        60..3600 => format!("{} min {} s", s / 60, s % 60),
+        _ => format!("{} h {} min", s / 3600, s / 60 % 60),
     }
 }
 
@@ -613,12 +754,39 @@ pub fn toolbar_note(ui: &mut Ui, text: &str) {
 /// The row under a tab's toolbar: what the run found on the left, its
 /// output actions on the right (add them in reverse: Save…, then Copy).
 /// Drawn on every tab, empty or not, so content starts at the same height.
+/// The buttons are laid out first and keep their room: on a narrow window
+/// the findings give way, cut with … (whole on hover), never under them.
 pub fn status_row(ui: &mut Ui, left: impl FnOnce(&mut Ui), right: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        ui.set_min_height(ui.spacing().interact_size.y);
-        left(ui);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
-    });
+    let h = ui.spacing().interact_size.y;
+    let gap = ui.spacing().item_spacing.x;
+    let full = ui.available_rect_before_wrap();
+    let row = egui::Rect::from_min_size(full.min, egui::vec2(full.width(), h));
+    let mut r = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(row)
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    right(&mut r);
+    let buttons = r.min_rect();
+    let end = if buttons.width() > 0.5 {
+        buttons.left() - 2.0 * gap
+    } else {
+        row.right()
+    };
+    let room = egui::Rect::from_min_max(row.min, egui::pos2(end.max(row.left()), row.bottom()));
+    let mut l = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(room)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    l.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+    l.set_clip_rect(room.expand2(egui::vec2(0.0, 4.0)).intersect(ui.clip_rect()));
+    left(&mut l);
+    let tall = h.max(l.min_rect().height()).max(buttons.height());
+    ui.allocate_rect(
+        egui::Rect::from_min_size(row.min, egui::vec2(row.width(), tall)),
+        egui::Sense::hover(),
+    );
 }
 
 /// Muted line for a view that ran but has nothing to show ("No runs match
@@ -1097,7 +1265,7 @@ pub fn save_made(
             |n| n.to_string_lossy().into_owned(),
         );
         if let Err(e) = make().and_then(|b| std::fs::write(&path, b).map_err(|e| e.to_string())) {
-            toast(format!("Couldn't save {name}"), false);
+            toast(format!("Couldn't save {name}: {e}"), false);
             rfd::MessageDialog::new()
                 .set_level(rfd::MessageLevel::Error)
                 .set_title("Save failed")
@@ -1117,14 +1285,35 @@ pub fn error(ui: &mut Ui, err: &Option<String>) {
     }
 }
 
-/// "⚠ …" in the error colour.
+/// "⚠ …" in the error colour, as a sentence.
 pub fn error_text(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(format!("⚠ {text}")).color(bad()));
+    ui.label(RichText::new(format!("⚠ {}", sentence(text))).color(bad()));
 }
 
 /// "⚠ …" in the warning colour: worth knowing, not a failure.
 pub fn warning(ui: &mut Ui, text: &str) -> egui::Response {
-    ui.label(RichText::new(format!("⚠ {text}")).color(warn()))
+    ui.label(RichText::new(format!("⚠ {}", sentence(text))).color(warn()))
+}
+
+/// `text` starting with a capital, as a sentence on screen does: an error
+/// passed up from below ("could not resolve …", "timed out") reads like
+/// the app's own. A first word that isn't plain lower-case letters (a
+/// host name, "mDNS") or names what speaks ("dsregcmd: …") is left as it is.
+pub fn sentence(text: &str) -> std::borrow::Cow<'_, str> {
+    let first = text.split_whitespace().next();
+    match first {
+        Some(w)
+            if w.trim_end_matches(',')
+                .chars()
+                .all(|c| c.is_ascii_lowercase()) =>
+        {
+            let mut s = String::with_capacity(text.len());
+            s.push(text.as_bytes()[0].to_ascii_uppercase() as char);
+            s.push_str(&text[1..]);
+            std::borrow::Cow::Owned(s)
+        }
+        _ => std::borrow::Cow::Borrowed(text),
+    }
 }
 
 /// A button for something that can't be undone: the first click arms it
@@ -1505,6 +1694,35 @@ pub fn tall_hit(
 mod tests {
     use super::*;
 
+    /// Time left reads as Results gives a run's length.
+    #[test]
+    fn time_left_reads_like_a_runs_length() {
+        assert_eq!(fmt_secs(44.2), "45 s");
+        assert_eq!(fmt_secs(65.0), "1 min 5 s");
+        assert_eq!(fmt_secs(3720.0), "1 h 2 min");
+        assert_eq!(
+            Some(fmt_secs(123.0)),
+            crate::results_ui::took("2026-11-10 14:00:00", "2026-11-10 14:02:03")
+        );
+    }
+
+    /// An error passed up from below reads as a sentence; a name that
+    /// starts it is left alone.
+    #[test]
+    fn errors_start_with_a_capital() {
+        assert_eq!(sentence("could not resolve x: y"), "Could not resolve x: y");
+        assert_eq!(sentence("timed out"), "Timed out");
+        assert_eq!(sentence("Already one"), "Already one");
+        assert_eq!(
+            sentence("example.com doesn't answer"),
+            "example.com doesn't answer"
+        );
+        assert_eq!(sentence("mDNS is off"), "mDNS is off");
+        assert_eq!(sentence("dsregcmd: failed"), "dsregcmd: failed");
+        assert_eq!(sentence("no, not that"), "No, not that");
+        assert_eq!(sentence(""), "");
+    }
+
     #[test]
     fn a_count_names_one_or_many() {
         assert_eq!(plural(0, "device", "devices"), "0 devices");
@@ -1563,6 +1781,51 @@ mod tests {
             note_esc_owners(ui.ctx());
         }));
         assert_eq!(stops, [false, false, true]);
+    }
+
+    /// Esc with a window open closes the window and does nothing else: a
+    /// run behind it goes on, and nothing drawn under it sees the key.
+    /// With the window shut, the next Esc stops the run.
+    #[test]
+    fn esc_closes_a_window_and_nothing_behind_it() {
+        let ctx = egui::Context::default();
+        let esc = || egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+            ..Default::default()
+        };
+        let mut open = true;
+        let mut seen = Vec::new();
+        for input in [Default::default(), Default::default(), esc(), esc()] {
+            let mut out = ctx.run_ui(input, |ui| {
+                windows_take_esc(ui.ctx());
+                let behind = ui.input(|i| i.key_pressed(egui::Key::Escape));
+                seen.push((esc_stops_run(ui.ctx()), behind));
+                window(
+                    ui.ctx(),
+                    "test",
+                    "Test",
+                    &mut open,
+                    |w| w,
+                    |ui| {
+                        ui.label("Over the app");
+                    },
+                );
+                note_esc_owners(ui.ctx());
+            });
+            out.textures_delta.clear();
+            if seen.len() == 2 {
+                assert!(open, "open until Esc");
+            }
+        }
+        assert!(!open);
+        assert_eq!(seen[2], (false, false), "the window's Esc reached the page");
+        assert_eq!(seen[3], (true, true), "with it shut, Esc stops the run");
     }
 
     /// A named menu's button is a comfortable click target and says what
@@ -1675,24 +1938,31 @@ mod tests {
     #[test]
     fn a_toast_asks_for_frames_only_while_it_fades() {
         let out_at = TOAST_FOR - TOAST_OUT;
+        let ok = |age: f32| (age, TOAST_FOR);
         // Coming in: the next frame at once.
-        assert!(toast_frames([0.05].into_iter(), true).0);
+        assert!(toast_frames([ok(0.05)].into_iter(), true).0);
         // Holding: none, and a wake-up for the start of the fade-out.
-        let (fading, next) = toast_frames([1.0].into_iter(), true);
+        let (fading, next) = toast_frames([ok(1.0)].into_iter(), true);
         assert!(!fading);
         assert!((next.unwrap() - (out_at - 1.0)).abs() < 0.02);
         // Going: frames again.
-        assert!(toast_frames([out_at + 0.1].into_iter(), true).0);
+        assert!(toast_frames([ok(out_at + 0.1)].into_iter(), true).0);
         // Two toasts: the earlier change is the one waited for.
-        let (fading, next) = toast_frames([0.5, 1.5].into_iter(), true);
+        let (fading, next) = toast_frames([ok(0.5), ok(1.5)].into_iter(), true);
         assert!(!fading && (next.unwrap() - (out_at - 1.5)).abs() < 0.02);
         // Nothing may move: no fades at all, one wake-up to take it away.
-        let (fading, next) = toast_frames([0.05].into_iter(), false);
+        let (fading, next) = toast_frames([ok(0.05)].into_iter(), false);
         assert!(!fading && (next.unwrap() - (TOAST_FOR - 0.05)).abs() < 0.02);
-        assert_eq!(toast_look(0.01, false), (1.0, 0.0));
-        assert_eq!(toast_look(1.0, true), (1.0, 0.0));
-        assert!(toast_look(0.01, true).0 < 0.5);
+        assert_eq!(toast_look(0.01, TOAST_FOR, false), (1.0, 0.0));
+        assert_eq!(toast_look(1.0, TOAST_FOR, true), (1.0, 0.0));
+        assert!(toast_look(0.01, TOAST_FOR, true).0 < 0.5);
         assert!(toast_frames(std::iter::empty(), true).1.is_none());
+        // An error stays long enough to read why: still there, not yet
+        // fading, when a confirmation has gone.
+        assert!(toast_for(false) >= 6.0 && toast_for(true) < 3.0);
+        let (fading, next) = toast_frames([(3.0, toast_for(false))].into_iter(), true);
+        assert!(!fading && next.unwrap() > 3.0);
+        assert_eq!(toast_look(3.0, toast_for(false), true), (1.0, 0.0));
     }
 
     /// Linux: a copy lands on the clipboard with the history-exclusion

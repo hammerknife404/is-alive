@@ -74,60 +74,70 @@ enum Tab {
     Results,
 }
 
-/// (tab, label, hover text).
+/// (tab, label, hover text). The label is the tool's full name, as the
+/// manual, the wiki and Results name it; the hover follows "Name: ", so it
+/// starts in lower case and doesn't repeat the name.
 const TABS: &[(Tab, &str, &str)] = &[
     (
         Tab::Ping,
         "Ping",
-        "ICMP or TCP ping with a live latency graph",
+        "ICMP or TCP ping with a live latency graph; the path MTU to a host (MTU) and Wake-on-LAN (Wake)",
     ),
-    (Tab::Ports, "Ports", "Find open TCP ports on a host"),
-    (Tab::Trace, "Traceroute", "Show each router hop to a host"),
+    (
+        Tab::Ports,
+        "Port Check",
+        "open TCP ports on a host, UDP VPN endpoints (IKE, OpenVPN, WireGuard) and HTTPS certificates",
+    ),
+    (
+        Tab::Trace,
+        "Traceroute",
+        "each router hop to a host, with its latency",
+    ),
     (
         Tab::Sweep,
-        "Sweep",
-        "Find live hosts on a subnet, with name, MAC and vendor",
+        "Subnet Sweep",
+        "live hosts on a subnet, with name, MAC and vendor",
     ),
     (
         Tab::Dns,
-        "Lookup",
-        "Look up DNS records; Compare all spots split DNS and stale caches",
+        "DNS Lookup",
+        "DNS records from any resolver (Compare all spots split DNS and stale caches), and WHOIS registration",
     ),
     (
         Tab::Advanced,
-        "Domains",
-        "Mail and domain health: MX, SPF, DMARC, DKIM, blacklists and more",
+        "Domain Health",
+        "a domain's mail and DNS setup: MX, SPF, DMARC, DKIM, SMTP, blacklists and more",
     ),
     (
         Tab::Export,
-        "Configs",
-        "Convert UniFi, SonicWall and Meraki configs to JSON for the skills; open /mapnetwork and saved maps",
+        "Config Export",
+        "convert UniFi, SonicWall and Meraki configs to JSON for the skills; open /mapnetwork and saved maps",
     ),
     (
         Tab::Map,
         "Map",
-        "Network map from the sweep, configs or a /mapnetwork map. Drag to pan, scroll to zoom",
+        "network map from the sweep, configs or a /mapnetwork map. Drag to pan, scroll to zoom.",
     ),
-    (Tab::Notes, "Notes", "Site notes in Markdown, autosaved"),
+    (Tab::Notes, "Notes", "site notes in Markdown, autosaved"),
     (
         Tab::Speed,
-        "Speed",
-        "Speed, latency, bufferbloat and VoIP quality",
+        "Speed Test",
+        "throughput, latency, bufferbloat and VoIP quality",
     ),
     (
         Tab::Calc,
         "Subnet Calc",
-        "Subnet calculator: masks, host ranges, splitting a block, range to CIDR",
+        "masks, host ranges, splitting a block, range to CIDR",
     ),
     (
         Tab::Join,
         "Domain join",
-        "How this computer is joined: Active Directory, Entra ID, hybrid or a workgroup, and to which domain",
+        "how this computer is joined: Active Directory, Entra ID, hybrid or a workgroup, and to which domain",
     ),
     (
         Tab::Results,
         "Results",
-        "Every finished run. Filter, copy or export",
+        "every finished run, to filter, compare, copy or export",
     ),
 ];
 
@@ -227,6 +237,13 @@ struct App {
     remove_failed: Option<String>,
     /// The user answered it: close without asking again.
     close_anyway: bool,
+    /// Closing waits on "Stop the runs?" (something is running).
+    close_running: bool,
+    /// The user said close with runs going: not asked again.
+    close_with_runs: bool,
+    /// Runs were told to stop for a close or a site switch, which happens
+    /// once they've ended (and been logged).
+    after_stop: Option<AfterStop>,
     /// The open site's name, for the header ("Scratch": none).
     site_name: String,
     /// The sites, read when the switcher opens.
@@ -259,15 +276,21 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         startup::running(ui.ctx(), &mut self.look);
         theme::set_moves(ui.ctx(), self.look.moves());
-        // Notes with autosave off, or a saved map, with changes not saved:
+        // Before anything reads Esc: a window over the app takes it first.
+        widgets::windows_take_esc(ui.ctx());
+        // Runs going: stop them (and keep them in Results) or not? Then
+        // notes with autosave off, or a saved map, with changes not saved:
         // ask before they're lost.
-        if ui.input(|i| i.viewport().close_requested())
-            && !self.close_anyway
-            && (self.notes.unsaved() || !self.map.unsaved().is_empty())
-        {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.close_asked = true;
+        if ui.input(|i| i.viewport().close_requested()) && !self.close_anyway {
+            if !self.close_with_runs && self.any_running() && !self.automated() {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.close_running = true;
+            } else if self.notes.unsaved() || !self.map.unsaved().is_empty() {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.close_asked = true;
+            }
         }
         self.tab_keys(ui);
         self.shots_step(ui.ctx());
@@ -304,6 +327,8 @@ impl eframe::App for App {
             self.look.manual_window = own;
             theme::save(&self.look);
         }
+        self.close_running_dialog(ui.ctx());
+        self.after_stop(ui.ctx());
         self.close_dialog(ui.ctx());
         self.remove_dialog(ui.ctx());
         self.site_dialog(ui.ctx());
@@ -425,6 +450,9 @@ impl App {
             remove_profile: true,
             remove_failed: None,
             close_anyway: false,
+            close_running: false,
+            close_with_runs: false,
+            after_stop: None,
             site_name: site::name(),
             sites: Vec::new(),
             site_ask: None,
@@ -482,12 +510,16 @@ impl App {
         }
     }
 
-    /// Ctrl+1 … Ctrl+9 for the first nine tabs, Ctrl+0 for Results; F1
-    /// opens the manual at this tab's chapter.
+    /// Ctrl+1 … Ctrl+9 for the first nine tabs, Ctrl+0 for Results (not
+    /// while a dialog is open); F1 opens the manual at this tab's chapter.
     fn tab_keys(&mut self, ui: &mut egui::Ui) {
         use egui::Key::*;
         if ui.input_mut(|inp| inp.consume_key(egui::Modifiers::NONE, F1)) {
             self.manual.show(manual::chapter_of(self.tab));
+        }
+        // Not behind a dialog: what it asks is about the tab it opened on.
+        if ui.ctx().memory(|m| m.top_modal_layer().is_some()) {
+            return;
         }
         let keys = [Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9];
         for (n, (tab, ..)) in TABS.iter().enumerate() {
@@ -701,6 +733,113 @@ impl App {
         });
     }
 
+    /// Closing while something runs: stop the runs and keep them in
+    /// Results (as each one's Stop would), close anyway, or don't close.
+    fn close_running_dialog(&mut self, ctx: &egui::Context) {
+        if !self.close_running {
+            return;
+        }
+        let names = self.running_names();
+        let keep = self.look.results_keep;
+        let mut choice = None;
+        let r = egui::Modal::new(egui::Id::new("close_running")).show(ctx, |ui| {
+            ui.set_max_width(400.0);
+            ui.strong(format!("{} still running", and_list(&names)));
+            ui.label(if keep {
+                "Stopped, each keeps what it found so far in Results, with this site. Closed \
+                 now, the runs under way are lost."
+            } else {
+                "Keep with site is off in Results: no run is kept once is-alive closes."
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let stop = if keep {
+                    "Stop and keep in Results"
+                } else {
+                    "Stop and close"
+                };
+                if ui.button(stop).clicked() {
+                    choice = Some(true);
+                }
+                if ui
+                    .button(egui::RichText::new("Close anyway").color(widgets::bad()))
+                    .clicked()
+                {
+                    choice = Some(false);
+                }
+                if ui.button("Cancel").clicked() {
+                    ui.close();
+                }
+            });
+        });
+        match choice {
+            Some(stop) => {
+                self.close_running = false;
+                if stop {
+                    job::stop_all();
+                    self.after_stop = Some(AfterStop::Close);
+                } else {
+                    self.close_with_runs = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+            None if r.should_close() => self.close_running = false,
+            None => {}
+        }
+    }
+
+    /// Once the runs stopped for a close or a site switch have ended and
+    /// been logged: close, or switch. Until then a small dialog says so.
+    fn after_stop(&mut self, ctx: &egui::Context) {
+        let Some(next) = &self.after_stop else {
+            return;
+        };
+        let ready = match next {
+            AfterStop::Close => !self.any_running() && self.port.running_since().is_none(),
+            AfterStop::Switch { .. } => self.switch_busy().is_none(),
+        };
+        if ready {
+            // This frame's ends are logged and kept before going on.
+            self.collect();
+            self.keep_results();
+            match self.after_stop.take() {
+                Some(AfterStop::Close) => {
+                    self.close_with_runs = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                Some(AfterStop::Switch { to, save_notes }) => {
+                    self.switch_site(ctx, to, false, save_notes);
+                }
+                None => {}
+            }
+            return;
+        }
+        let what = match next {
+            AfterStop::Close => "Stopping, then closing…",
+            AfterStop::Switch { .. } => "Stopping, then switching sites…",
+        };
+        let names = self.running_names();
+        let mut cancel = false;
+        egui::Modal::new(egui::Id::new("after_stop")).show(ctx, |ui| {
+            ui.set_max_width(360.0);
+            ui.horizontal(|ui| {
+                widgets::spinner(ui);
+                ui.strong(what);
+            });
+            if !names.is_empty() {
+                ui.weak(format!("Waiting for {} to end", and_list(&names)));
+            }
+            ui.add_space(6.0);
+            if ui.button("Cancel").clicked() {
+                cancel = true;
+            }
+        });
+        if cancel {
+            self.after_stop = None;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
+    }
+
     /// The Site Bundle window, over everything when it's open.
     /// Closing with autosave off and the notes changed: save them first?
     fn close_dialog(&mut self, ctx: &egui::Context) {
@@ -828,10 +967,14 @@ impl App {
             });
             if let Some(p) = &other {
                 ui.add_space(4.0);
-                ui.checkbox(
-                    &mut remove_profile,
-                    "Also the folder an earlier, installed run of is-alive left in this \
-                     computer's profile",
+                widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(
+                        &mut remove_profile,
+                        "Also the folder an earlier, installed run of is-alive left in this \
+                         computer's profile",
+                    ),
                 )
                 .on_hover_text(p.display().to_string());
             }
@@ -1380,6 +1523,23 @@ impl App {
         }
     }
 
+    /// The names of what's running now, as the app shows them (not as
+    /// Results logs them: Lookup is DNS Lookup), for a dialog that waits on them.
+    pub(crate) fn running_names(&self) -> Vec<&'static str> {
+        let mut names: Vec<&'static str> = Vec::new();
+        for (tool, ..) in self.running() {
+            let name = if tool == "Lookup" {
+                nav::name_of(Tab::Dns)
+            } else {
+                tool
+            };
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
     /// Runs still in progress, with their live output.
     fn running(&self) -> Vec<(&'static str, String, String)> {
         [
@@ -1441,6 +1601,24 @@ impl App {
         .filter_map(|(tool, since, out)| Some((tool, since?.to_owned(), out.unwrap_or_default())))
         .chain(tools::snmp::running_since().map(|(since, out)| (tools::snmp::TOOL, since, out)))
         .collect()
+    }
+}
+
+/// What a close or a site switch does once the runs it stopped have ended.
+pub(crate) enum AfterStop {
+    Close,
+    Switch {
+        to: Option<String>,
+        save_notes: bool,
+    },
+}
+
+/// "Ping", "Ping and Subnet Sweep", "Ping, Port Check and Subnet Sweep".
+pub(crate) fn and_list(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }
 

@@ -633,6 +633,9 @@ pub fn solid(fill: Color32) -> Color32 {
 pub const R_CONTROL: u8 = 6;
 pub const R_CONTAINER: u8 = 10;
 pub const R_PILL: u8 = 255;
+/// A tick box: squarer than a control, so it doesn't read as a radio
+/// button (which picks one of several).
+pub const R_TICK: u8 = 3;
 
 fn rounded(v: &mut Visuals, r: u8) {
     for w in [
@@ -1548,8 +1551,7 @@ pub fn appearance(ui: &mut egui::Ui, s: &mut Settings, gpu: bool) -> Option<Menu
             } else {
                 "A soft glow on your picture's highlights (the 16-bit scene glows only on the GPU)"
             };
-            if ui
-                .checkbox(&mut s.glow, "Glow")
+            if crate::widgets::tick(ui, true, egui::Checkbox::new(&mut s.glow, "Glow"))
                 .on_hover_text(tip)
                 .changed()
             {
@@ -1557,8 +1559,7 @@ pub fn appearance(ui: &mut egui::Ui, s: &mut Settings, gpu: bool) -> Option<Menu
             }
             let tip = "Scanlines, a slight colour bleed, grain and a tracking band now and then, \
                 as if off a worn tape (the 16-bit scene, on the GPU)";
-            if ui
-                .add_enabled(gpu, egui::Checkbox::new(&mut s.vhs, "VHS"))
+            if crate::widgets::tick(ui, gpu, egui::Checkbox::new(&mut s.vhs, "VHS"))
                 .on_hover_text(tip)
                 .on_disabled_hover_text("Needs the GPU")
                 .changed()

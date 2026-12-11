@@ -428,7 +428,7 @@ pub fn failed(err: &eframe::Error) -> ! {
         tell("is-alive stopped", &what);
     } else {
         tell(
-            "is-alive could not start",
+            "is-alive couldn't start",
             &cannot_open(renderer, &why, &text),
         );
     }
@@ -445,7 +445,7 @@ pub fn already_open(why: &str) -> ! {
 /// The command line or IS_ALIVE_RENDERER names no renderer: say so and exit.
 pub fn bad_arguments(error: &str) -> ! {
     log(error);
-    tell("is-alive could not start", error);
+    tell("is-alive couldn't start", error);
     std::process::exit(2);
 }
 
@@ -504,7 +504,7 @@ pub(crate) fn relaunch_path(
 /// The message box when no renderer could open the window.
 fn cannot_open(renderer: Renderer, why: &Why, error: &str) -> String {
     let mut s = format!(
-        "is-alive {} could not open its window.\n\n{} failed:\n{error}\n",
+        "is-alive {} couldn't open its window.\n\n{} failed:\n{error}\n",
         crate::VERSION,
         name(renderer)
     );
