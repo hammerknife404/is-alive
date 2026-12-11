@@ -830,6 +830,12 @@ pub fn num<T: egui::emath::Numeric>(
     ui.add(egui::DragValue::new(v).range(range).suffix(suffix));
 }
 
+/// A count and its noun, singular for one: "1 device", "82 devices".
+/// The one way the app writes a count, never "device(s)".
+pub fn plural(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
 /// `s` cut to `max` characters, the last an ellipsis: a value shown
 /// beside a menu item.
 pub fn short(s: &str, max: usize) -> String {
@@ -1498,6 +1504,13 @@ pub fn tall_hit(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_count_names_one_or_many() {
+        assert_eq!(plural(0, "device", "devices"), "0 devices");
+        assert_eq!(plural(1, "device", "devices"), "1 device");
+        assert_eq!(plural(82, "run", "runs"), "82 runs");
+    }
 
     /// One Esc, one job: leaving a text box (as of the frame before, since
     /// egui drops the focus first) or closing a floating panel doesn't
