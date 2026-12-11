@@ -78,8 +78,8 @@ unless they mention a password, key or similar.\n",
         }
         if self.withheld > 0 {
             s += &format!(
-                "{} comment(s) withheld or redacted: a password, key, email, phone or similar.\n",
-                self.withheld
+                "{} withheld or redacted: a password, key, email, phone or similar.\n",
+                crate::widgets::plural(self.withheld, "comment", "comments")
             );
         }
         s
@@ -660,7 +660,7 @@ firmwareVersion=SonicOS%207.0.1&serialNumber=2CB8EDDA6E30&&";
         assert_eq!((r.count("interfaces"), r.count("access rules")), (3, 2));
         assert_eq!(v["access_rules"][0]["comment"], "web out");
         assert_eq!(r.withheld, 1);
-        assert!(r.summary().contains("1 comment(s) withheld"));
+        assert!(r.summary().contains("1 comment withheld"));
         assert!(!credential_like("Passthrough to DMZ, passive FTP"));
         assert!(credential_like("wifi PSK: abc"));
         assert!(r.used < r.keys);

@@ -335,8 +335,8 @@ pub(super) fn no_clients_why(src: &Sources) -> &'static str {
          again, or run a Subnet Sweep to add hosts"
     } else if src.export.mapnetwork().is_some() {
         "This map has no client data: /mapnetwork drew infrastructure only. Run a Subnet \
-         Sweep on the site's network (Scan) to add its hosts, or open the site's UniFi \
-         backup with its clients"
+         Sweep on the site's network (Sweep on the toolbar) to add its hosts, or open the \
+         site's UniFi backup with its clients"
     } else {
         "This map has no client data; run a Subnet Sweep to add hosts"
     }

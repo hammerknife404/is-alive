@@ -1083,7 +1083,11 @@ pub fn export_menu<'a>(
     let mut picked = None;
     ui.menu_button(menu_label("Export"), |ui| {
         for f in crate::log::Format::ALL {
-            if ui.button(f.name()).on_hover_text(f.hint()).clicked() {
+            if ui
+                .button(format!("{}…", f.name()))
+                .on_hover_text(f.hint())
+                .clicked()
+            {
                 picked = Some(f);
                 ui.close();
             }
@@ -1296,16 +1300,17 @@ pub fn warning(ui: &mut Ui, text: &str) -> egui::Response {
 }
 
 /// `text` starting with a capital, as a sentence on screen does: an error
-/// passed up from below ("could not resolve …", "timed out") reads like
-/// the app's own. A first word that isn't plain lower-case letters (a
-/// host name, "mDNS") or names what speaks ("dsregcmd: …") is left as it is.
+/// passed up from below ("couldn't resolve …", "timed out") reads like
+/// the app's own. A first word that isn't plain lower-case letters (an
+/// apostrophe allowed, as in "couldn't"), such as a host name or "mDNS",
+/// or that names what speaks ("dsregcmd: …"), is left as it is.
 pub fn sentence(text: &str) -> std::borrow::Cow<'_, str> {
     let first = text.split_whitespace().next();
     match first {
         Some(w)
             if w.trim_end_matches(',')
                 .chars()
-                .all(|c| c.is_ascii_lowercase()) =>
+                .all(|c| c.is_ascii_lowercase() || c == '\'' || c == '’') =>
         {
             let mut s = String::with_capacity(text.len());
             s.push(text.as_bytes()[0].to_ascii_uppercase() as char);
@@ -1710,7 +1715,8 @@ mod tests {
     /// starts it is left alone.
     #[test]
     fn errors_start_with_a_capital() {
-        assert_eq!(sentence("could not resolve x: y"), "Could not resolve x: y");
+        assert_eq!(sentence("couldn't resolve x: y"), "Couldn't resolve x: y");
+        assert_eq!(sentence("can’t reach it"), "Can’t reach it");
         assert_eq!(sentence("timed out"), "Timed out");
         assert_eq!(sentence("Already one"), "Already one");
         assert_eq!(

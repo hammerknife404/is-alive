@@ -65,7 +65,7 @@ impl Mtu {
                         "{host} has only an IPv6 address ({ip}): MTU measures IPv4 paths"
                     )));
                 }
-                Err(e) => return tx.send(Ev::Error(format!("could not resolve {host}: {e}"))),
+                Err(e) => return tx.send(Ev::Error(format!("couldn't resolve {host}: {e}"))),
             };
             tx.send(Ev::Resolved(ip));
             let route = netconf::adapter_to(ip);

@@ -691,7 +691,7 @@ impl PingTool {
         self.job = Some(Job::spawn(ctx, move |tx| {
             let ip = match net::resolve(&host, v6) {
                 Ok(ip) => ip,
-                Err(e) => return tx.send(Ev::Error(format!("could not resolve {host}: {e}"))),
+                Err(e) => return tx.send(Ev::Error(format!("couldn't resolve {host}: {e}"))),
             };
             tx.send(Ev::Resolved(ip));
             let mut seq = 0u32;

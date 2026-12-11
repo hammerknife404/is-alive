@@ -1,4 +1,4 @@
-//! Spot checks run from a Map card: Ping, Port Check and Traceroute against
+//! Quick checks run from a Map card: Ping, Port Check and Traceroute against
 //! one device, with a condensed result kept in the card. They're for a quick
 //! look only, so they don't reach the Results tab or exports, and they're
 //! kept per card for the session (they follow a card whose id changes from

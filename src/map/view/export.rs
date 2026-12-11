@@ -12,7 +12,7 @@ impl MapView {
     /// "Export ▾" on the toolbar.
     pub(super) fn export_button(&self, ui: &mut Ui, empty: bool) {
         ui.add_enabled_ui(!empty, |ui| {
-            ui.menu_button("Export ▾", |ui| self.export_items(ui))
+            ui.menu_button(widgets::menu_label("Export"), |ui| self.export_items(ui))
                 .response
                 .on_hover_text(
                     "Save the map as a /mapnetwork map (.dc.html) for Claude, a picture (SVG, PNG), a diagram to edit (draw.io, which \

@@ -164,11 +164,12 @@ impl MapView {
             (((rect.height() * MAX_SHARE - TITLE - 2.0 * PAD) / ROW).floor() as usize).max(3);
         let max_h = fit_rows as f32 * ROW;
         let total = entries.len() + 4;
-        // As many rows to a column as fit in `max_w`; more when the columns
-        // would be too wide, and then the rows scroll.
+        // Wide first: the fewest rows to a column that fit in `max_w`, so
+        // the legend covers a low strip of the map rather than a tall
+        // block. More than fit on the canvas, and the rows scroll.
         let arrange = |max_w: f32| {
             let inner_w = max_w - 2.0 * PAD;
-            let mut rows = fit_rows;
+            let mut rows = 3;
             loop {
                 let slots = legend::slots(entries, rows);
                 let cols = slots.iter().map(|s| s.col + 1).max().unwrap_or(1);
@@ -200,7 +201,9 @@ impl MapView {
         let beside_w = super::tabs::corner_left(rect) - 8.0 - (rect.min.x + 10.0);
         let above_w = rect.width() - 20.0;
         let above = || {
-            let bottom = super::tabs::corner_top(rect) - 8.0;
+            // Above Flat | Exploded | 3D too, which sits over the zoom row.
+            let bottom =
+                super::tabs::corner_top(rect).min(super::exploded::explode_row(rect).1) - 8.0;
             (above_w, bottom, arrange(above_w))
         };
         let (max_w, bottom, (at, content)) = if beside_w >= 220.0 {
@@ -533,5 +536,58 @@ fn swatch(
             }
         }
         Swatch::Box => draw_box(p, s, CARD_Z, c, a),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::map::{Link, Node, Zone};
+
+    /// On the smallest window the legend goes above the corner's controls:
+    /// clear of Flat | Exploded | 3D, which sit over the zoom row, as well
+    /// as of the zoom row and Save.
+    #[test]
+    fn a_legend_above_the_corner_clears_flat_exploded_3d() {
+        let mut v = MapView::new(None);
+        let zones = [
+            Zone::Internet,
+            Zone::Gateway,
+            Zone::Switch,
+            Zone::Wireless,
+            Zone::Gear,
+            Zone::Server,
+            Zone::Device,
+            Zone::Client,
+        ];
+        v.map.nodes = zones
+            .iter()
+            .enumerate()
+            .map(|(i, &zone)| Node {
+                id: format!("n{i}"),
+                zone,
+                up: (i > 0).then(|| (i - 1, Link::Wired, None)),
+                ..Default::default()
+            })
+            .collect();
+        v.legend = true;
+        // A 620 x 400 window's canvas, beside the nav's rail.
+        let rect = Rect::from_min_size(pos2(56.0, 34.0), vec2(564.0, 340.0));
+        let lines = v.lines_now();
+        let entries = v.legend_entries(&lines);
+        let mut panel = Rect::NOTHING;
+        let ctx = egui::Context::default();
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            panel = v.plan(ui, rect, &entries).panel;
+        });
+        out.textures_delta.clear();
+        let (right, top) = super::super::exploded::explode_row(rect);
+        let row = Rect::from_min_max(
+            pos2(right - 180.0, top),
+            pos2(right, top + crate::theme::TARGET_H),
+        );
+        assert!(panel.is_positive(), "{panel:?}");
+        assert!(!panel.intersects(row), "{panel:?} {row:?}");
+        assert!(panel.max.y <= super::super::tabs::corner_top(rect) - 8.0);
     }
 }

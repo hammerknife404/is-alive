@@ -15,7 +15,7 @@ This guide is for anyone attending the is-alive demo. You don't need any technic
 3. Open it:
    - **Windows:** double-click `is-alive.exe`. If a blue box says *"Windows protected your PC"*, click **More info**, then **Run anyway**. Windows shows this for any new program that isn't from a large publisher.
    - **Linux:** right-click the file → **Properties** → **Permissions** → tick **Allow executing file as program**, then double-click it.
-4. Check the version: the bottom right corner of the window says `v0.43.0` (or newer), and so does the title bar.
+4. Check the version: the bottom right corner of the window says `v0.44.0` (or newer), and so does the title bar.
 5. If a green **Update: v…** link shows in that corner, a newer version is out. Clicking it opens the download page for that version; nothing is installed for you.
 
 > **Nothing opens, or the window stays blank?** See [The .exe doesn't open](docs/manual/MANUAL.md#the-exe-doesnt-open) in the manual: what to try, and where the app writes down why.
@@ -109,7 +109,7 @@ The **Map** tab draws a network as a picture: the internet at the top, then the 
 3. Each grey box is one clinic. Scroll to zoom in, and drag the background to move around.
 4. Click any card. Its details open on the right, in the same inspector a device opens in on Subnet Sweep (what's known about it: its address, its model, any problems found, with Ping, Port Check and Traceroute), and the line to the box it plugs into lights up.
 5. Right-click a card and choose **Select the path to the WAN**. Every box between that card and the internet lights up: that's the route its traffic takes.
-6. Try the layout buttons along the top (**Sites**, **Cluster**, **Tree**, **Zones**): the same network, arranged four ways.
+6. Try the layouts along the top (**Sites**, **Cluster**, **Tree**, **Zones**; on a laptop-sized window they're one drop-down): the same network, arranged four ways.
 7. To leave the example, open **More ▾ › Examples** again and click **Close the example**.
 
 **What it means:** when something breaks, the map shows what it depends on. If a switch fails, everything drawn below it loses its connection.

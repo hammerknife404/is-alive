@@ -1,5 +1,5 @@
 //! The controls floating over the Map: the toolbar at the canvas's top left
-//! (find, the layout, Scan, undo and redo, the findings, More for the rest),
+//! (find, the layout, Sweep, undo and redo, the findings, More for the rest),
 //! Layers, Legend and Export at its top right, and what the map needs to
 //! say (a plan, the accuracy note, a sweep's progress) under the toolbar.
 //! The canvas keeps the whole window; nothing sits in rows above it.
@@ -112,6 +112,7 @@ impl MapView {
             pos2(left + EDGE, rect.min.y + EDGE),
             pos2((right.min.x - 12.0).max(left + 200.0), rect.max.y - 60.0),
         );
+        self.toolbar_slack = (room.width() - self.reserved_room(rect, empty)).max(0.0);
         let mut col = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(room)
@@ -128,6 +129,18 @@ impl MapView {
         act = act.or(self.notices(&mut col, src, empty));
         self.clear_dialog(ui.ctx());
         act
+    }
+
+    /// How wide the toolbar's row would be with the inspector open (docked
+    /// or floating) beside Layers as it is: Layers, Legend and Export
+    /// beside a floating inspector, or in More when that leaves too little.
+    fn reserved_room(&self, rect: Rect, empty: bool) -> f32 {
+        if empty {
+            return f32::INFINITY;
+        }
+        let beside = rect.width() + self.panel_now - self.panel_full - self.side_cover;
+        let right = if beside < TIGHT { 0.0 } else { self.right_w };
+        (beside - 2.0 * EDGE - right - 12.0).max(200.0)
     }
 
     /// The toolbar folds the layouts into a drop-down and Export into More:
@@ -226,7 +239,8 @@ impl MapView {
         // Narrower with text in it: room for the count and ×.
         // Beside an open inspector on a laptop there's room for the
         // toolbar on one row only with a short box: it gives way first.
-        let tight = compact && ui.available_width() < ONE_ROW;
+        // Judged by the room with the inspector open, picked card or not.
+        let tight = compact && ui.available_width() - self.toolbar_slack < ONE_ROW;
         let width = match (self.search.is_empty(), compact) {
             _ if tight => 72.0,
             (true, false) => 200.0,
@@ -268,7 +282,7 @@ impl MapView {
             act = Some(Action::Layout(m));
         }
         ui.separator();
-        // With no room for it on the row, Scan is in More.
+        // With no room for it on the row, Sweep is in More.
         self.scan_in_menu = tight;
         if !empty && !tight && self.scan_button(ui, src) {
             act = Some(Action::Sweep);
@@ -288,19 +302,21 @@ impl MapView {
                         .selected(self.side)
                         .corner_radius(crate::theme::R_PILL),
                 )
-                .on_hover_text("The findings, worst first: open Layers to see them all")
+                .on_hover_text("The findings, worst first: Layers, at ACTION ITEMS")
                 .clicked()
             {
-                self.side = !self.side;
+                if self.side {
+                    self.side = false;
+                } else {
+                    self.open_side_at(super::sidebar::SideJump::Actions);
+                }
             }
         }
         widgets::named_menu(ui, "More", |ui| {
             act = act.take().or(self.more_menu(ui, src, empty));
         })
         .response
-        .on_hover_text(
-            "Open, Clients, Re-layout, Reload, Compare, Examples, Saved maps, Clear map",
-        );
+        .on_hover_text(self.more_tip(empty));
         act
     }
 
@@ -345,24 +361,23 @@ impl MapView {
         let now = self.mode();
         ui.add_enabled_ui(!empty, |ui| {
             if compact {
-                egui::ComboBox::from_id_salt("map_layout")
-                    .width(84.0)
-                    .selected_text(now.name())
-                    .show_ui(ui, |ui| {
-                        for m in Mode::ALL {
-                            if ui
-                                .selectable_label(now == m, m.name())
-                                .on_hover_text(m.tip())
-                                .clicked()
-                                && now != m
-                            {
+                widgets::named_menu(ui, now.name(), |ui| {
+                    for m in Mode::ALL {
+                        if ui
+                            .selectable_label(now == m, m.name())
+                            .on_hover_text(m.tip())
+                            .clicked()
+                        {
+                            if now != m {
                                 picked = Some(m);
                             }
+                            ui.close();
                         }
-                    })
-                    .response
-                    .on_hover_text("How the map is laid out")
-                    .on_disabled_hover_text(NOTHING_YET);
+                    }
+                })
+                .response
+                .on_hover_text("How the map is laid out")
+                .on_disabled_hover_text(NOTHING_YET);
             } else {
                 for m in Mode::ALL {
                     if ui
@@ -385,7 +400,7 @@ impl MapView {
         picked
     }
 
-    /// Scan: sweep this machine's subnet; true when clicked.
+    /// Sweep: this machine's subnet; true when clicked.
     fn scan_button(&self, ui: &mut Ui, src: &Sources) -> bool {
         let subnet = src
             .info
@@ -401,7 +416,7 @@ impl MapView {
         };
         ui.add_enabled(
             src.info.lan.is_some() && !src.sweep.is_running(),
-            egui::Button::new("Scan"),
+            egui::Button::new("Sweep"),
         )
         .on_hover_text(&tip)
         .on_disabled_hover_text(if src.sweep.is_running() {
@@ -416,7 +431,9 @@ impl MapView {
     fn more_menu(&mut self, ui: &mut Ui, src: &Sources, empty: bool) -> Option<Action> {
         ui.set_min_width(220.0);
         let mut act = None;
-        // Beside a floating inspector on the smallest windows.
+        // What doesn't fit on the toolbar on the smallest windows: Layers
+        // and Legend beside a floating inspector, and Sweep.
+        let folded = self.controls_in_menu || (self.scan_in_menu && !empty);
         if self.controls_in_menu {
             if ui
                 .add(egui::Button::selectable(self.side, "Layers"))
@@ -434,16 +451,16 @@ impl MapView {
                 self.legend = !self.legend;
                 ui.close();
             }
+        }
+        if self.scan_in_menu && !empty && self.scan_button(ui, src) {
+            act = Some(Action::Sweep);
+            ui.close();
+        }
+        if folded {
             ui.separator();
         }
-        if self.scan_in_menu && !empty {
-            if self.scan_button(ui, src) {
-                act = Some(Action::Sweep);
-                ui.close();
-            }
-            ui.separator();
-        }
-        // Backups, exports and maps, from here: the Map stays and redraws.
+        // Files: backups, exports and maps from here (the Map stays and
+        // redraws), the map as a file, and the saved maps.
         if ui
             .add_enabled(!src.export.picking(), egui::Button::new("Open…"))
             .on_hover_text(OPEN_TIP)
@@ -453,40 +470,6 @@ impl MapView {
             act = Some(Action::Open);
             ui.close();
         }
-        ui.separator();
-        self.clients_menu(ui, src, empty);
-        ui.separator();
-        let moved = !self.placed.is_empty() || !self.shifted.is_empty();
-        if ui
-            .add_enabled(moved, egui::Button::new("Re-layout"))
-            .on_hover_text("Put dragged cards and boxes back where the layout had them")
-            .on_disabled_hover_text("Nothing was dragged")
-            .clicked()
-        {
-            self.relayout_all();
-            self.fit_next = true;
-            ui.close();
-        }
-        if ui
-            .add_enabled(!empty && self.frozen.is_none(), egui::Button::new("Reload"))
-            .on_hover_text(
-                "Read the map's files again and rebuild it, keeping pins and the selection. \
-                 (It already updates by itself as a sweep finds hosts or a file is loaded.)",
-            )
-            .on_disabled_hover_text(if empty {
-                NOTHING_YET
-            } else {
-                "A saved map doesn't change with the files: Live has the map they make"
-            })
-            .clicked()
-        {
-            act = Some(Action::Reload);
-            ui.close();
-        }
-        if self.tabs_menu.can_compare {
-            self.compare_items(ui);
-        }
-        act = act.or(examples_items(ui, src));
         // Beside Layers and Legend when there's room; here when there isn't.
         if self.export_in_menu {
             ui.add_enabled_ui(!empty, |ui| {
@@ -506,21 +489,63 @@ impl MapView {
             self.bar_flip = true;
             ui.close();
         }
-        if !self.map.findings.is_empty()
-            && ui
+        ui.separator();
+        // What the map draws, and where.
+        self.clients_menu(ui, src, empty);
+        ui.add_enabled_ui(!empty, |ui| {
+            self.links_menu(ui);
+        });
+        let moved = !self.placed.is_empty() || !self.shifted.is_empty();
+        if ui
+            .add_enabled(moved, egui::Button::new("Re-layout"))
+            .on_hover_text("Put dragged cards and boxes back where the layout had them")
+            .on_disabled_hover_text("Nothing was dragged")
+            .clicked()
+        {
+            self.relayout_all();
+            self.fit_next = true;
+            ui.close();
+        }
+        ui.separator();
+        // The map against its files, and against a saved map.
+        if ui
+            .add_enabled(!empty && self.frozen.is_none(), egui::Button::new("Reload"))
+            .on_hover_text(
+                "Read the map's files again and rebuild it, keeping pins and the selection. \
+                 (It already updates by itself as a sweep finds hosts or a file is loaded.)",
+            )
+            .on_disabled_hover_text(if empty {
+                NOTHING_YET
+            } else {
+                "A saved map doesn't change with the files: Live has the map they make"
+            })
+            .clicked()
+        {
+            act = Some(Action::Reload);
+            ui.close();
+        }
+        if self.tabs_menu.can_compare {
+            self.compare_items(ui);
+        }
+        ui.separator();
+        act = act.or(examples_items(ui, src));
+        if !self.map.findings.is_empty() {
+            ui.separator();
+            if ui
                 .button("Copy findings")
                 .on_hover_text("Copy the findings as text, worst first")
                 .clicked()
-        {
-            let mut s = format!("Findings: {}\n", self.map.summary);
-            let mut f: Vec<_> = self.map.findings.iter().collect();
-            f.sort_by_key(|x| x.sev);
-            for x in f {
-                s += &format!("[{}] {}\n", x.sev.label(), x.text);
+            {
+                let mut s = format!("Findings: {}\n", self.map.summary);
+                let mut f: Vec<_> = self.map.findings.iter().collect();
+                f.sort_by_key(|x| x.sev);
+                for x in f {
+                    s += &format!("[{}] {}\n", x.sev.label(), x.text);
+                }
+                widgets::copy(ui.ctx(), s);
+                widgets::toast("Findings copied", true);
+                ui.close();
             }
-            widgets::copy(ui.ctx(), s);
-            widgets::toast("Findings copied", true);
-            ui.close();
         }
         if self.tabs_menu.saved.is_none() {
             ui.separator();
@@ -538,6 +563,33 @@ impl MapView {
             }
         }
         act
+    }
+
+    /// More's hover: what's in it now, in its order.
+    fn more_tip(&self, empty: bool) -> String {
+        let mut items: Vec<&str> = Vec::new();
+        if self.controls_in_menu {
+            items.extend(["Layers", "Legend"]);
+        }
+        if self.scan_in_menu && !empty {
+            items.push("Sweep");
+        }
+        items.push("Open");
+        if self.export_in_menu {
+            items.push("Export");
+        }
+        items.extend(["Saved maps", "Clients", "Links", "Re-layout", "Reload"]);
+        if self.tabs_menu.can_compare {
+            items.push("Compare");
+        }
+        items.push("Examples");
+        if !self.map.findings.is_empty() {
+            items.push("Copy findings");
+        }
+        if self.tabs_menu.saved.is_none() {
+            items.push("Clear map");
+        }
+        items.join(", ")
     }
 
     /// Clients ▸: how many end devices the map draws.
@@ -585,7 +637,7 @@ impl MapView {
             && let Some(dir) = crate::theme::data_dir()
             && let Err(e) = saved::save_live_clients(&dir, c)
         {
-            widgets::toast(format!("Could not save client visibility: {e}"), false);
+            widgets::toast(format!("Couldn't save client visibility: {e}"), false);
         }
     }
 
@@ -805,7 +857,7 @@ fn examples_items(ui: &mut Ui, src: &Sources) -> Option<Action> {
             ui.separator();
             if ui
                 .button("Close the example")
-                .on_hover_text("Back to this network's map (a Scan closes it too)")
+                .on_hover_text("Back to this network's map (a sweep closes it too)")
                 .clicked()
             {
                 picked = Some(Action::CloseExample);
@@ -950,7 +1002,7 @@ mod tests {
                     for _ in 0..2 {
                         shown = frame_at(&ctx, &mut v, &src, vec![], size);
                     }
-                    let b = at(&shown, "Open a backup or map…");
+                    let b = at(&shown, "Open files…");
                     let (_, act) = click_act(&ctx, &mut v, &src, b, size);
                     assert!(matches!(act, Some(Action::Open)), "empty state at {size:?}");
                 }
@@ -1014,7 +1066,7 @@ mod tests {
         assert!(!v.side && !v.legend);
         // On a laptop the layouts are one drop-down (it shows the one in
         // use), so the toolbar has room beside a card's inspector.
-        for label in ["Cluster", "Layers", "Legend", "More ▾"] {
+        for label in ["Cluster ▾", "Layers", "Legend", "More ▾"] {
             at(&shown, label);
         }
         assert!(
@@ -1022,7 +1074,7 @@ mod tests {
             "the findings chip"
         );
         // The toolbar sits on the canvas's top edge: nothing is above the map.
-        assert!(at(&shown, "Cluster").y < 60.0);
+        assert!(at(&shown, "Cluster ▾").y < 60.0);
         let menu = click(&ctx, &mut v, &src, at(&shown, "More ▾"));
         for label in [
             "Open…",

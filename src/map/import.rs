@@ -704,7 +704,10 @@ pub fn build(doc: &Doc, input: &Input) -> Map {
             zone: Zone::Unknown,
             kind: "NOT LINKED".into(),
             label: "Not linked".into(),
-            sub: format!("{} card(s), placement unknown", unlinked.len()),
+            sub: format!(
+                "{}, placement unknown",
+                crate::widgets::plural(unlinked.len(), "card", "cards")
+            ),
             details: vec![
                 "Cards the /mapnetwork map links to nothing: where they plug in isn't known, \
                  so they wait here"
@@ -972,28 +975,35 @@ pub fn build(doc: &Doc, input: &Input) -> Map {
         " · from /mapnetwork"
     };
     if local {
-        summary += &format!(" · sweep merged, {off_map} host(s) not on the map added as clients");
+        summary += &format!(
+            " · sweep merged, {} not on the map added as clients",
+            crate::widgets::plural(off_map, "host", "hosts")
+        );
     } else if !input.sweep.is_empty() {
         summary += " · sweep not merged (no device on the map shares a MAC with it)";
     }
+    let added = crate::widgets::plural(unifi_added, "client", "clients");
     summary += &match backups {
         (0, 0) => String::new(),
-        (1, 1) => format!(" · UniFi backup merged, {unifi_added} client(s) added"),
+        (1, 1) => format!(" · UniFi backup merged, {added} added"),
         (0, 1) => " · UniFi backup not merged (none of its devices is on the map)".into(),
         (0, _) => " · UniFi backups not merged (none of their devices is on the map)".into(),
         (j, n) if j == n => {
-            format!(" · {n} UniFi backups merged, {unifi_added} client(s) added")
+            format!(" · {n} UniFi backups merged, {added} added")
         }
         (j, n) => format!(
-            " · {j} of {n} UniFi backups merged, {unifi_added} client(s) added (the others' \
-             devices aren't on the map)"
+            " · {j} of {n} UniFi backups merged, {added} added (the others' devices aren't \
+             on the map)"
         ),
     };
     if unplaced > 0 {
         summary += &format!(" · {unplaced} not placed");
     }
     if only_counted > 0 {
-        summary += &format!(" · {only_counted} client(s) the map counts but doesn't list");
+        summary += &format!(
+            " · {} the map counts but doesn't list",
+            crate::widgets::plural(only_counted, "client", "clients")
+        );
     }
     b.address_findings();
     super::topology::voice_on_map(&mut b, doc);
@@ -1540,9 +1550,10 @@ fn expand_overflow(b: &mut B, c: usize, after: u64) -> usize {
         card.details.insert(
             0,
             format!(
-                "\"{label}\" on the /mapnetwork map counts {unlisted} more device(s) it doesn't \
-                 list: is-alive can't draw what isn't named ({listed_n} it does list are \
-                 their own cards)"
+                "\"{label}\" on the /mapnetwork map counts {unlisted} more {} it doesn't list: \
+                 is-alive can't draw what isn't named ({listed_n} it does list are their own \
+                 cards)",
+                if unlisted == 1 { "device" } else { "devices" }
             ),
         );
         card.details.extend(lines);
@@ -1756,7 +1767,10 @@ fn place_added(b: &mut B, first: usize, hints: &Hints) -> usize {
         zone: Zone::Unknown,
         kind: "NOT PLACED".into(),
         label: "Not placed".into(),
-        sub: format!("{} host(s), uplink unknown", unplaced.len()),
+        sub: format!(
+            "{}, uplink unknown",
+            crate::widgets::plural(unplaced.len(), "host", "hosts")
+        ),
         details: vec![
             "Hosts the sweep or the UniFi backup found that this map doesn't show, with \
              nothing to say where they plug in (no UniFi uplink, and no card on the map in \
@@ -1919,7 +1933,7 @@ mod tests {
                 .iter()
                 .find(|f| f.text.contains("self-assigned"))
                 .expect("copier-3 on 169.254.x.x");
-            assert!(dhcp.text.starts_with("1 device(s)"), "{texts:?}");
+            assert!(dhcp.text.starts_with("1 device on"), "{texts:?}");
             assert!(dhcp.text.contains("copier-3") && dhcp.text.contains(crate::map::NO_DHCP));
             assert_eq!(m.findings.len(), 3, "{texts:?}");
             // The firewall's card is flagged, drawn at every clients setting.
@@ -2014,7 +2028,7 @@ mod tests {
         let m = build(&doc, &here);
         assert_eq!(by(&m, "fw").seen_by, ["mapnetwork", "sweep"]);
         assert_eq!(by(&m, "sw").seen_by, ["mapnetwork", "sweep"]);
-        assert!(m.summary.contains("1 host(s) not on the map") && !m.sweep_apart);
+        assert!(m.summary.contains("1 host not on the map") && !m.sweep_apart);
     }
 
     #[test]
@@ -2081,9 +2095,9 @@ mod tests {
         assert!(stray.chips.contains(&"not on map".to_string()));
         assert!(
             m.summary
-                .contains("3 host(s) not on the map added as clients")
+                .contains("3 hosts not on the map added as clients")
         );
-        assert!(m.summary.contains("UniFi backup merged, 2 client(s) added"));
+        assert!(m.summary.contains("UniFi backup merged, 2 clients added"));
         assert!(m.summary.contains("1 not placed"), "{}", m.summary);
         // Clients off: none drawn, each uplink with a count to step open.
         let off = build(
@@ -2445,7 +2459,7 @@ mod tests {
         assert!(m.nodes.iter().all(|n| n.label != "other-desk"));
         assert!(
             m.summary.contains(
-                "1 of 2 UniFi backups merged, 1 client(s) added (the others' devices aren't on \
+                "1 of 2 UniFi backups merged, 1 client added (the others' devices aren't on \
                  the map)"
             ),
             "{}",
@@ -2610,10 +2624,10 @@ mod visits {
         for n in &under {
             assert_eq!(n.up.as_ref().unwrap().2, None, "{}", n.label);
         }
-        assert!(under[0].details[0].contains("counts 4 more device(s) it doesn't list"));
+        assert!(under[0].details[0].contains("counts 4 more devices it doesn't list"));
         assert!(
             m.summary
-                .contains("4 client(s) the map counts but doesn't list")
+                .contains("4 clients the map counts but doesn't list")
         );
         assert!(
             named("kiosk-7")

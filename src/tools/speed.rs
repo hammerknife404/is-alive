@@ -1011,7 +1011,7 @@ fn run(tx: &Tx<Ev>, server: &Server, secs: u32, streams: usize, down: bool, up: 
     let host = server.probe_host().unwrap_or_default();
     let ip = match net::resolve(&host, false) {
         Ok(ip) => ip,
-        Err(e) => return tx.send(Ev::Error(format!("could not resolve {host}: {e}"))),
+        Err(e) => return tx.send(Ev::Error(format!("couldn't resolve {host}: {e}"))),
     };
     tx.send(Ev::Resolved(ip));
     // Which of IPv4 and IPv6 reach the server, worked out during the idle

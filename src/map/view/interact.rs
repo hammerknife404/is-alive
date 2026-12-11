@@ -837,7 +837,7 @@ impl MapView {
         }
         if let Some(url) = admin
             && sep
-                .add(ui, egui::Button::new("Open web admin"))
+                .add(ui, egui::Button::new("Web"))
                 .on_hover_text(format!("Open {url} in your browser"))
                 .clicked()
         {
@@ -1204,7 +1204,7 @@ impl MapView {
             ui.close();
         }
         if ui
-            .button("Center")
+            .button("Centre")
             .on_hover_text("Move the middle of the map to the middle of the view, at this zoom")
             .clicked()
         {

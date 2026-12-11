@@ -774,22 +774,22 @@ impl MapTabs {
         self.live.compare_with(s);
     }
 
-    /// Live, a sub-tab for each saved map, and Open…; true when Open… was
-    /// clicked. (Save is by the zoom controls.)
+    /// Live, a sub-tab for each saved map, and Open files…; true when it
+    /// was clicked. (Save is by the zoom controls.)
     fn bar_ui(&mut self, ui: &mut Ui, src: &Sources) -> bool {
         let mut ev = None;
         let mut open = false;
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .button("▾")
+                    .button("×")
                     .on_hover_text("Hide this bar (More › Saved maps opens it again)")
                     .clicked()
                 {
                     self.bar = false;
                 }
                 open = ui
-                    .add_enabled(!src.export.picking(), egui::Button::new("Open…"))
+                    .add_enabled(!src.export.picking(), egui::Button::new("Open files…"))
                     .on_hover_text(
                         "Open a saved map's .json (someone else's too: it keeps its date), or a \
                          backup, export or /mapnetwork map for the live map",
@@ -1241,7 +1241,13 @@ fn tab_menu(
             ui.close();
         }
     };
-    item(ui, true, "Rename", "Give it another name", TabEv::Rename(i));
+    item(
+        ui,
+        true,
+        "Rename…",
+        "Give it another name",
+        TabEv::Rename(i),
+    );
     item(
         ui,
         changed,
@@ -1273,9 +1279,9 @@ fn tab_menu(
     item(
         ui,
         true,
-        "Export JSON…",
-        "Save it as a file to share: Open… (here, in More or in Config Export) reads it, with \
-         its date",
+        "Save JSON…",
+        "Save it as a file to share: Open files… (in this bar, More › Open… or Config Export) \
+         reads it, with its date",
         TabEv::Export(i),
     );
     ui.separator();
@@ -1291,17 +1297,59 @@ fn tab_menu(
 
 /// How wide Save is on the canvas.
 const TOGGLE_W: f32 = 56.0;
-/// The zoom controls' room from the canvas's right edge, and the gap
-/// before Save (see zoom_controls).
-const ZOOM_W: f32 = 10.0 + 232.0 + 12.0;
 /// How tall Save and the zoom controls are.
 const CORNER_H: f32 = crate::theme::TARGET_H;
+
+/// Which zoom controls the canvas's bottom right corner has room for.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) struct ZoomRow {
+    /// Centre and the % (the keys still do both).
+    pub all: bool,
+    /// − and +.
+    pub plus_minus: bool,
+    /// The row's width, its buttons and the gaps between them.
+    pub w: f32,
+}
+
+/// The zoom controls on a canvas `w` wide: all of them (−, %, +, Centre,
+/// Fit) when Save fits beside them; else without Centre and the %, so
+/// Save keeps its place beside the row; Fit alone on the narrowest.
+pub(super) fn zoom_row(w: f32) -> ZoomRow {
+    const FULL: f32 = 28.0 + 54.0 + 28.0 + 66.0 + 40.0 + 4.0 * 4.0;
+    const SHORT: f32 = 28.0 + 28.0 + 40.0 + 2.0 * 4.0;
+    let beside = |row: f32| w - 10.0 - row - 12.0 - TOGGLE_W >= 8.0;
+    if beside(FULL) {
+        ZoomRow {
+            all: true,
+            plus_minus: true,
+            w: FULL,
+        }
+    } else if w - 20.0 >= SHORT {
+        ZoomRow {
+            all: false,
+            plus_minus: true,
+            w: SHORT,
+        }
+    } else {
+        ZoomRow {
+            all: false,
+            plus_minus: false,
+            w: 40.0,
+        }
+    }
+}
+
+/// The zoom controls' room from the right edge of a canvas `w` wide, and
+/// the gap before Save.
+fn zoom_w(w: f32) -> f32 {
+    10.0 + zoom_row(w).w + 12.0
+}
 
 /// Where Save goes: left of the zoom controls, or above them on a canvas
 /// too narrow for both in a row. None with no room at all (Ctrl+S still
 /// saves).
 pub(super) fn toggle_rect(rect: Rect) -> Option<Rect> {
-    let right = rect.max.x - ZOOM_W;
+    let right = rect.max.x - zoom_w(rect.width());
     if right - TOGGLE_W >= rect.min.x + 8.0 {
         return Some(Rect::from_min_max(
             pos2(right - TOGGLE_W, rect.max.y - 10.0 - CORNER_H),
@@ -1323,7 +1371,7 @@ pub(super) fn toggle_rect(rect: Rect) -> Option<Rect> {
 pub fn corner_left(rect: Rect) -> f32 {
     match toggle_rect(rect) {
         Some(r) if r.max.y > rect.max.y - 30.0 => r.min.x,
-        _ => rect.max.x - ZOOM_W + 12.0,
+        _ => rect.max.x - zoom_w(rect.width()) + 12.0,
     }
 }
 
@@ -1728,16 +1776,30 @@ mod tests {
     fn save_stays_on_the_canvas_clear_of_the_legend() {
         let wide = Rect::from_min_size(pos2(240.0, 0.0), vec2(800.0, 500.0));
         let r = toggle_rect(wide).unwrap();
-        assert_eq!(r.max.x, wide.max.x - ZOOM_W);
+        assert!(zoom_row(wide.width()).all);
+        assert_eq!(r.max.x, wide.max.x - 10.0 - 232.0 - 12.0);
         assert_eq!(corner_left(wide), r.min.x);
-        // 250 px: above the zoom controls, inside the canvas.
-        let narrow = Rect::from_min_size(pos2(240.0, 0.0), vec2(250.0, 500.0));
+        assert_eq!(corner_top(wide), wide.max.y - 10.0 - CORNER_H);
+        // 250 px (beside a floating inspector on the smallest window):
+        // Centre and the % give way, and Save stays beside − + Fit rather
+        // than climbing into the row above.
+        let beside = Rect::from_min_size(pos2(240.0, 0.0), vec2(250.0, 500.0));
+        let row = zoom_row(beside.width());
+        assert!(!row.all && row.plus_minus);
+        let r = toggle_rect(beside).unwrap();
+        assert_eq!(r.max.x, beside.max.x - 10.0 - row.w - 12.0);
+        assert_eq!(r.max.y, beside.max.y - 10.0);
+        assert!(r.min.x >= beside.min.x + 8.0);
+        // 160 px: above the zoom controls, inside the canvas.
+        let narrow = Rect::from_min_size(pos2(240.0, 0.0), vec2(160.0, 500.0));
         let r = toggle_rect(narrow).unwrap();
         assert!(r.min.x >= narrow.min.x && r.max.y < narrow.max.y - 10.0 - CORNER_H);
-        assert_eq!(corner_left(narrow), narrow.max.x - ZOOM_W + 12.0);
+        assert_eq!(
+            corner_left(narrow),
+            narrow.max.x - 10.0 - zoom_row(narrow.width()).w
+        );
         // A legend above the corner's controls stays above Save too.
         assert!(corner_top(narrow) <= r.min.y);
-        assert_eq!(corner_top(wide), wide.max.y - 10.0 - CORNER_H);
         let tiny = Rect::from_min_size(pos2(240.0, 0.0), vec2(60.0, 500.0));
         assert!(toggle_rect(tiny).is_none());
     }
@@ -1873,8 +1935,8 @@ mod tests {
         }
         let at = shown
             .iter()
-            .find(|(s, _)| s == "Open…")
-            .expect("Open… in the bar")
+            .find(|(s, _)| s == "Open files…")
+            .expect("Open files… in the bar")
             .1
             .center();
         let press = |pressed| egui::Event::PointerButton {

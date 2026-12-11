@@ -137,8 +137,7 @@ impl MapView {
                     .on_hover_text("Ctrl+click a card to add or remove it; Esc clears");
             }
             let mut trace = self.trace_wan;
-            if ui
-                .checkbox(&mut trace, "Trace to WAN")
+            if crate::widgets::tick(ui, true, egui::Checkbox::new(&mut trace, "Trace to WAN"))
                 .on_hover_text(
                     "Light each selected card's whole path to the internet. Off, only the \
                      links that join the selected cards light (one card: its uplink and its \
@@ -177,6 +176,7 @@ impl MapView {
     ) -> (Option<Action>, egui::Response, Option<egui::Response>) {
         let mut act = None;
         let mut menu = None;
+        let mut to_note = false;
         let n = &self.map.nodes[i];
         let accent = self.accent(n);
         let kept = self.is_kept(i);
@@ -236,10 +236,24 @@ impl MapView {
                     if pin.clicked() {
                         *ev = Some(PanelEv::Keep(i));
                     }
+                    // The card's note mark: a click brings its NOTE into view.
                     if self.note_of(i).is_some() {
-                        let (r, resp) = ui.allocate_exact_size(vec2(9.0, 11.0), Sense::hover());
-                        paint::note_glyph(ui.painter(), ui.visuals(), r, 1.0);
-                        resp.on_hover_text("Has a note (below)");
+                        let (r, resp) = ui.allocate_exact_size(insp::ICON, Sense::click());
+                        if resp.hovered() {
+                            ui.painter().rect_filled(
+                                r,
+                                crate::theme::R_CONTROL,
+                                ui.visuals().widgets.hovered.weak_bg_fill,
+                            );
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        let glyph = Rect::from_center_size(r.center(), vec2(9.0, 11.0));
+                        paint::note_glyph(ui.painter(), ui.visuals(), glyph, 1.0);
+                        let resp = resp.on_hover_text("Go to its note (below)");
+                        resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Go to note")
+                        });
+                        to_note = resp.clicked();
                     }
                 },
             );
@@ -265,6 +279,33 @@ impl MapView {
             }
             ui.add_space(6.0);
             self.card_actions(ui, i, ev);
+            // Its quick checks, as they run and once they're done: under
+            // the buttons that start them, before the SNMP reading.
+            let runs = self.runs.runs(&n.id);
+            let reveal = revealing(ui.ctx(), &n.id);
+            if !runs.is_empty() {
+                insp::section(ui, "Quick checks");
+                for r in runs {
+                    let top = ui.cursor().top();
+                    let e = run_section(ui, &n.id, r, busy);
+                    if reveal == Some(r.tool) {
+                        let rect = Rect::from_x_y_ranges(
+                            ui.max_rect().x_range(),
+                            top..=ui.min_rect().bottom(),
+                        );
+                        ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                        ui.ctx().data_mut(|d| d.remove::<Reveal>(reveal_id()));
+                    }
+                    match e {
+                        Some(RunEv::Again) => *ev = Some(PanelEv::Run(i, r.tool)),
+                        Some(RunEv::Stop) => *ev = Some(PanelEv::Stop(i, r.tool)),
+                        Some(RunEv::Clear) => *ev = Some(PanelEv::Clear(i, r.tool)),
+                        Some(RunEv::Tab) => act = Some(tab(r.tool, r.ip.to_string())),
+                        None => {}
+                    }
+                }
+            }
+
             if let Some(ip) = n.ip {
                 crate::tools::snmp::section(ui, ip.into());
             }
@@ -354,45 +395,22 @@ impl MapView {
                 insp::chips(ui, &ports);
             }
 
-            // Its quick tests, as they run and once they're done.
-            let runs = self.runs.runs(&n.id);
-            let reveal = revealing(ui.ctx(), &n.id);
-            if !runs.is_empty() {
-                insp::section(ui, "Results");
-                for r in runs {
-                    let top = ui.cursor().top();
-                    let e = run_section(ui, &n.id, r, busy);
-                    if reveal == Some(r.tool) {
-                        let rect = Rect::from_x_y_ranges(
-                            ui.max_rect().x_range(),
-                            top..=ui.min_rect().bottom(),
-                        );
-                        ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                        ui.ctx().data_mut(|d| d.remove::<Reveal>(reveal_id()));
-                    }
-                    match e {
-                        Some(RunEv::Again) => *ev = Some(PanelEv::Run(i, r.tool)),
-                        Some(RunEv::Stop) => *ev = Some(PanelEv::Stop(i, r.tool)),
-                        Some(RunEv::Clear) => *ev = Some(PanelEv::Clear(i, r.tool)),
-                        Some(RunEv::Tab) => act = Some(tab(r.tool, r.ip.to_string())),
-                        None => {}
-                    }
-                }
-            }
-
             // The technician's note, its editor, or Add note.
             let writing = edit.as_ref().is_some_and(|e| e.ids.contains(&n.id));
             let mut note_ev = None;
             if self.note_of(i).is_none() && !writing {
                 insp::section(ui, "Note");
                 if ui
-                    .add(egui::Button::new("Add note").min_size(vec2(0.0, insp::ICON.y)))
+                    .add(egui::Button::new("Add note…").min_size(vec2(0.0, insp::ICON.y)))
                     .on_hover_text("Write a note on this card (N)")
                     .clicked()
                 {
                     note_ev = Some(notes::NoteEv::Open(i));
                 }
             } else {
+                if to_note {
+                    ui.scroll_to_cursor(Some(egui::Align::TOP));
+                }
                 self.note_section(ui, i, edit, &mut note_ev);
             }
             if let Some(e) = note_ev {
@@ -445,10 +463,10 @@ impl MapView {
         (act, frame.response, menu)
     }
 
-    /// What can be done to card `i` from here: Ping, Ports and Trace (the
-    /// result shows under Results), Web, SSH and RDP when they're open, and
-    /// SNMP (its reading shows under the buttons). Wake, Copy and the rest
-    /// are in ⋯.
+    /// What can be done to card `i` from here: Ping, Port Check and
+    /// Traceroute (the result shows under Quick checks, right below), Web,
+    /// SSH and RDP when they're open, and SNMP (its reading shows below
+    /// that). Wake, Copy and the rest are in ⋯.
     fn card_actions(&self, ui: &mut Ui, i: usize, ev: &mut Option<PanelEv>) {
         let n = &self.map.nodes[i];
         let Some(ip) = n.ip else {
@@ -464,21 +482,29 @@ impl MapView {
         for (tool, tip) in [
             (
                 Tool::Ping,
-                "Ping it 4 times; the result shows under Results",
+                "Ping it 4 times; the result shows under Quick checks",
             ),
             (
                 Tool::Ports,
-                "Check its common ports; the result shows under Results",
+                "Check its common ports; the result shows under Quick checks",
             ),
             (
                 Tool::Trace,
-                "Trace the route to it; the result shows under Results",
+                "Trace the route to it; the result shows under Quick checks",
             ),
         ] {
             let running = self.runs.active(&n.id, tool);
-            let tip = if running { "Running: see Results" } else { tip };
+            let tip = if running {
+                "Running: see Quick checks"
+            } else {
+                tip
+            };
             acts.push((tool.name().to_string(), tip.into(), !running, Do::Run(tool)));
         }
+        // SNMP: asked of this one device only, when pressed; with the
+        // tests, as in Subnet Sweep's inspector.
+        let (ok, tip) = crate::tools::snmp::button(ip.into());
+        acts.push(("SNMP".into(), tip, ok, Do::Snmp));
         // Web only when a web port is known to be open.
         if interact::web_open(&n.open) {
             let url = interact::web_url(ip.into(), &n.open);
@@ -507,9 +533,6 @@ impl MapView {
                 ));
             }
         }
-        // SNMP: asked of this one device only, when pressed.
-        let (ok, tip) = crate::tools::snmp::button(ip.into());
-        acts.push(("SNMP".into(), tip, ok, Do::Snmp));
         let shown: Vec<Act> = acts
             .iter()
             .map(|(label, tip, enabled, _)| Act {
@@ -625,7 +648,7 @@ fn grip(ui: &mut Ui, i: usize, id: &str) {
 
 impl MapView {
     /// Start a quick `tool` run on card `i`, its result in the card's
-    /// section of the panel: the panel's Ping, Ports and Trace, and the
+    /// Quick checks: the panel's Ping, Port Check and Traceroute, and the
     /// card menu's Test items.
     pub(super) fn run_card(&mut self, ctx: &egui::Context, i: usize, tool: Tool) {
         let n = &self.map.nodes[i];
@@ -682,7 +705,7 @@ pub(super) enum RunEv {
     Tab,
 }
 
-/// One run in a card's Results: the tool, its condensed line and buttons;
+/// One run in a card's Quick checks: the tool, its condensed line and buttons;
 /// opened, every reply, port or hop.
 pub(super) fn run_section(ui: &mut Ui, card: &str, r: &Run, busy: bool) -> Option<RunEv> {
     let mut out = None;
@@ -721,7 +744,7 @@ pub(super) fn run_section(ui: &mut Ui, card: &str, r: &Run, busy: bool) -> Optio
                 if ui
                     .add_enabled(
                         !busy,
-                        egui::Button::new("Open in tab")
+                        egui::Button::new("Open in a tab")
                             .frame(false)
                             .min_size(vec2(0.0, insp::ICON.y)),
                     )

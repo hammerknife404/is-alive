@@ -14,43 +14,52 @@ enum Export {
 
 impl Export {
     fn headline(&self) -> String {
+        use widgets::plural;
         match self {
             Export::Unifi(r) => format!(
-                "UniFi: {} site(s), {} device(s), {} network(s), {} WLAN(s){}",
-                r.sites.len(),
-                r.count("device"),
-                r.count("networkconf"),
-                r.count("wlanconf"),
+                "UniFi: {}, {}, {}, {}{}",
+                plural(r.sites.len(), "site", "sites"),
+                plural(r.count("device"), "device", "devices"),
+                plural(r.count("networkconf"), "network", "networks"),
+                plural(r.count("wlanconf"), "WLAN", "WLANs"),
                 match r.clients {
                     unifi::Clients::None => String::new(),
-                    c => format!(", {} client(s), {}", r.count(unifi::CLIENTS), c.label()),
+                    c => format!(
+                        ", {}, {}",
+                        plural(r.count(unifi::CLIENTS), "client", "clients"),
+                        c.label()
+                    ),
                 }
             ),
             Export::SonicWall(r) => format!(
-                "SonicWall: {} interface(s), {} address object(s), {} access rule(s), {} NAT rule(s)",
-                r.count("interfaces"),
-                r.count("address objects"),
-                r.count("access rules"),
-                r.count("NAT rules"),
+                "SonicWall: {}, {}, {}, {}",
+                plural(r.count("interfaces"), "interface", "interfaces"),
+                plural(
+                    r.count("address objects"),
+                    "address object",
+                    "address objects"
+                ),
+                plural(r.count("access rules"), "access rule", "access rules"),
+                plural(r.count("NAT rules"), "NAT rule", "NAT rules"),
             ),
             Export::Meraki(r) => format!(
-                "Meraki: {} network(s), {} device(s), {} VLAN(s), {} firewall rule(s), {} port forward(s)",
-                r.count("networks"),
-                r.count("devices"),
-                r.count("VLANs"),
-                r.count("firewall rules"),
-                r.count("port forwards"),
+                "Meraki: {}, {}, {}, {}, {}",
+                plural(r.count("networks"), "network", "networks"),
+                plural(r.count("devices"), "device", "devices"),
+                plural(r.count("VLANs"), "VLAN", "VLANs"),
+                plural(r.count("firewall rules"), "firewall rule", "firewall rules"),
+                plural(r.count("port forwards"), "port forward", "port forwards"),
             ),
             Export::Map(d) => format!(
-                "/mapnetwork map: {}: {} device(s), {} link(s), {} finding(s)",
+                "/mapnetwork map: {}: {}, {}, {}",
                 if d.title.is_empty() {
                     "untitled"
                 } else {
                     &d.title
                 },
-                d.nodes.len(),
-                d.edges.len(),
-                d.actions.len(),
+                plural(d.nodes.len(), "device", "devices"),
+                plural(d.edges.len(), "link", "links"),
+                plural(d.actions.len(), "finding", "findings"),
             ),
         }
     }
@@ -163,6 +172,14 @@ enum Ev {
     Failed(String),
 }
 
+/// What Config Export asks the app to do.
+pub enum Ask {
+    /// Go to the Map, which draws the file shown now.
+    ShowOnMap,
+    /// Open the Claude Handoff at its Configs step.
+    Handoff,
+}
+
 #[derive(Default)]
 pub struct ExportTool {
     /// None by default here: client hostnames are often people's names.
@@ -184,7 +201,7 @@ pub struct ExportTool {
     generation: u64,
     /// Files the last load couldn't read or convert.
     failed: Vec<String>,
-    /// Files that are there but couldn't be read, until one reads or Clear:
+    /// Files that are there but couldn't be read, until one reads or Clear map:
     /// a site keeps remembering them, to try again next time.
     unread: Vec<PathBuf>,
     /// Saved maps opened here or dropped, for the Map tab to take.
@@ -688,14 +705,39 @@ impl ExportTool {
         }));
     }
 
-    pub fn ui(&mut self, ui: &mut Ui) {
+    /// Whether the Map draws the file at `i`: every UniFi backup and
+    /// SonicWall export open, and the /mapnetwork map opened last.
+    fn drawn(&self, i: usize) -> bool {
+        match &self.slots[i].export {
+            Export::Unifi(_) | Export::SonicWall(_) => true,
+            Export::Map(_) => self.mapnetwork().map(|m| m.0) == Some(&self.slots[i].path),
+            Export::Meraki(_) => false,
+        }
+    }
+
+    /// Show on Map: the file at `i` is the one drawn. A /mapnetwork map
+    /// moves to the end, as if opened last, so the Map draws it instead of
+    /// the other; the rest are drawn already.
+    fn draw(&mut self, i: usize) {
+        if self.drawn(i) || !matches!(self.slots[i].export, Export::Map(_)) {
+            return;
+        }
+        let s = self.slots.remove(i);
+        self.slots.push(s);
+        self.shown = self.slots.len() - 1;
+        self.generation += 1;
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui) -> Option<Ask> {
         let running = self.poll(ui.ctx());
 
         ui.horizontal(|ui| {
             if ui
-                .add_enabled(!self.picking(), egui::Button::new("Open file…"))
+                .add_enabled(!self.picking(), widgets::primary("Open files…"))
                 .on_hover_text(
-                    "UniFi .unf / .unifi / db.gz, SonicWall .exp / .wri, Meraki API .json (or a zip of them), a /mapnetwork .dc.html, or a saved map's .json. Several at once, or drop them on the window",
+                    "UniFi .unf / .unifi / db.gz, SonicWall .exp / .wri, Meraki API .json (or a zip \
+                     of them), a /mapnetwork .dc.html, or a saved map's .json. Several at once, or \
+                     drop them on the window.",
                 )
                 .on_disabled_hover_text("The file dialog is open")
                 .clicked()
@@ -718,7 +760,8 @@ impl ExportTool {
             }
         });
         ui.weak(
-            "Converts configs on this machine into JSON for the skills. Secrets are stripped; nothing is sent.",
+            "Reads configs on this computer for the Map and the Claude Handoff. Secrets are \
+             stripped; nothing is sent.",
         );
         widgets::error(ui, &self.err);
         ui.separator();
@@ -732,15 +775,23 @@ impl ExportTool {
                      map or a saved map. The result is sanitized JSON for the skills. UniFi, SonicWall \
                      and /mapnetwork files draw the Map too; Meraki configs go into the Claude Handoff \
                      and JSON for Claude, but aren't drawn on the Map.",
-                    &[("Open file…", "Pick one or more files", !self.picking())],
+                    &[("Open files…", "Pick one or more files", !self.picking())],
                 )
                 .is_some()
             {
                 self.open_dialog(ui.ctx());
             }
-            return;
+            return None;
         }
         self.shown = self.shown.min(self.slots.len() - 1);
+        // What a sub-tab's hover says of the Map.
+        let on_map = |t: &Self, i: usize| match t.slots[i].export {
+            Export::Meraki(_) => "Not drawn on the Map (Meraki)",
+            Export::Map(_) if !t.drawn(i) => {
+                "Not on the Map: the /mapnetwork map opened last is. Show on Map draws this one"
+            }
+            _ => "Drawn on the Map",
+        };
         // One sub-tab per file; past TABS the oldest fold into a menu.
         ui.horizontal_wrapped(|ui| {
             let n = self.slots.len();
@@ -749,18 +800,19 @@ impl ExportTool {
             if folded > 0 {
                 let shown_folded = self.shown < folded;
                 let label = if shown_folded {
-                    format!("{} ▾", self.slots[self.shown].label())
+                    widgets::menu_label(&self.slots[self.shown].label())
                 } else {
-                    format!("{folded} more ▾")
+                    widgets::menu_label(&format!("{folded} more"))
                 };
                 ui.menu_button(label, |ui| {
                     for (i, s) in self.slots[..folded].iter().enumerate() {
                         if ui
                             .selectable_label(self.shown == i, s.label())
                             .on_hover_text(format!(
-                                "{}\n{}",
+                                "{}\n{}\n{}",
                                 s.export.headline(),
-                                file_name(&s.path)
+                                file_name(&s.path),
+                                on_map(self, i)
                             ))
                             .clicked()
                         {
@@ -781,10 +833,20 @@ impl ExportTool {
                 }
                 if ui
                     .selectable_label(on, text)
-                    .on_hover_text(format!("{}\n{}", s.export.headline(), file_name(&s.path)))
+                    .on_hover_text(format!(
+                        "{}\n{}\n{}",
+                        s.export.headline(),
+                        file_name(&s.path),
+                        on_map(self, i)
+                    ))
                     .clicked()
                 {
                     pick = Some(i);
+                }
+                // Which of the /mapnetwork maps open is the one drawn.
+                if matches!(s.export, Export::Map(_)) && self.drawn(i) {
+                    widgets::tag(ui, "on the Map")
+                        .on_hover_text("The Map draws this map (the /mapnetwork map opened last)");
                 }
             }
             if let Some(i) = pick {
@@ -792,17 +854,64 @@ impl ExportTool {
             }
         });
         ui.separator();
-        let mut clear = None;
+        let i = self.shown;
+        let drawn = self.drawn(i);
         let clients = self.clients;
-        if let Some(Slot { path, export: r }) = self.slots.get(self.shown) {
-            ui.label(egui::RichText::new(r.headline()).strong());
-            if let Export::Meraki(_) = r {
-                ui.weak(
-                    "Not drawn on the Map: Meraki configs go into the Claude Handoff and Save JSON, \
-                     for Claude",
+        let (mut close, mut draw, mut ask) = (false, false, None);
+        let Slot { path, export: r } = &self.slots[i];
+        let meraki = matches!(r, Export::Meraki(_));
+        // What to do with this file; then what it holds.
+        ui.horizontal(|ui| {
+            let show = ui
+                .add_enabled(
+                    !meraki,
+                    egui::Button::new("Show on Map").min_size(egui::vec2(0.0, widgets::TARGET_H)),
+                )
+                .on_hover_text(if drawn {
+                    "Go to the Map, which draws this file"
+                } else {
+                    "Draw this map on the Map, in place of the other /mapnetwork map, and go there"
+                })
+                .on_disabled_hover_text(
+                    "Meraki configs aren't drawn on the Map: they go into the Claude Handoff",
                 );
+            if show.clicked() {
+                draw = true;
             }
-            ui.horizontal(|ui| {
+            if ui
+                .add(
+                    egui::Button::new("Claude Handoff…")
+                        .min_size(egui::vec2(0.0, widgets::TARGET_H)),
+                )
+                .on_hover_text(
+                    "Hand this file to Claude with the site's sweep, notes and map: the Claude \
+                     Handoff, at its Configs step",
+                )
+                .clicked()
+            {
+                ask = Some(Ask::Handoff);
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .button("Close")
+                    .on_hover_text("Close this file; it stays on disk")
+                    .clicked()
+                {
+                    close = true;
+                }
+                ui.add(egui::Label::new(egui::RichText::new(file_name(path)).weak()).truncate())
+                    .on_hover_text(path.display().to_string());
+            });
+        });
+        widgets::status_row(
+            ui,
+            |ui| {
+                // Cut short, not covered, where the row lays out its
+                // right side first.
+                ui.add(egui::Label::new(egui::RichText::new(r.headline()).strong()).truncate());
+            },
+            |ui| {
+                // Right to left: Save JSON…, then Copy.
                 if ui.button("Save JSON…").on_hover_text(r.hint()).clicked() {
                     let stem = path
                         .file_stem()
@@ -815,39 +924,40 @@ impl ExportTool {
                     );
                 }
                 widgets::copy_button(ui, || r.summary());
-                if ui
-                    .button("Clear")
-                    .on_hover_text("Close this result")
-                    .clicked()
-                {
-                    clear = Some(self.shown);
-                }
-                ui.add(egui::Label::new(egui::RichText::new(file_name(path)).weak()).truncate())
-                    .on_hover_text(path.display().to_string());
-            });
-            let n = r.secrets().len();
-            if n > 0 {
-                ui.weak(format!(
-                    "🔑 {n} secret{} from this file hidden in Notes (kept in memory only)",
-                    if n == 1 { "" } else { "s" },
-                ));
-            }
-            ui.add_space(4.0);
-            egui::ScrollArea::vertical()
-                .id_salt(("export_summary", self.shown))
-                .auto_shrink(false)
-                .show(ui, |ui| {
-                    ui.add(
-                        egui::Label::new(egui::RichText::new(r.summary()).monospace())
-                            .selectable(true),
-                    );
-                });
+            },
+        );
+        if meraki {
+            ui.weak(
+                "Not drawn on the Map: Meraki configs go into the Claude Handoff and Save JSON, \
+                 for Claude",
+            );
         }
-        if let Some(i) = clear {
+        let n = r.secrets().len();
+        if n > 0 {
+            ui.weak(format!(
+                "🔑 {} from this file hidden in Notes (kept in memory only)",
+                widgets::plural(n, "secret", "secrets"),
+            ));
+        }
+        ui.add_space(4.0);
+        egui::ScrollArea::vertical()
+            .id_salt(("export_summary", i))
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.add(
+                    egui::Label::new(egui::RichText::new(r.summary()).monospace()).selectable(true),
+                );
+            });
+        if draw {
+            self.draw(i);
+            ask = Some(Ask::ShowOnMap);
+        }
+        if close {
             self.slots.remove(i);
             self.shown = self.shown.min(self.slots.len().saturating_sub(1));
             self.gather_secrets();
         }
+        ask
     }
 }
 
@@ -883,7 +993,7 @@ mod tests {
     fn a_mapnetwork_page_is_a_map() {
         let r = convert(MAP.as_bytes().to_vec(), unifi::Clients::None);
         assert_eq!(kind(&r), "/mapnetwork map");
-        assert!(r.unwrap().headline().contains("Acme: 1 device(s)"));
+        assert!(r.unwrap().headline().contains("Acme: 1 device,"));
     }
 
     #[test]
@@ -1089,7 +1199,7 @@ mod tests {
     }
 
     /// A config that's there but won't read stays on the site's list (to
-    /// try again next visit) until it reads; Clear forgets it.
+    /// try again next visit) until it reads; Clear map forgets it.
     #[test]
     fn a_config_that_wont_read_is_still_remembered() {
         let bad = PathBuf::from("/srv/acme/backup.unf");
