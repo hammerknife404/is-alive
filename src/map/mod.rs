@@ -2504,7 +2504,7 @@ impl B {
                 n.details.push(format!("Serial {s}"));
             }
             if d.ports > 0 {
-                n.chip(crate::widgets::plural(d.ports as usize, "port", "ports"));
+                n.chip(crate::widgets::plural(d.ports, "port", "ports"));
             }
             if d.eol {
                 n.flags.push("End-of-life model".into());
