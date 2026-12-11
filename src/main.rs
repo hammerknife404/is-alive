@@ -945,7 +945,15 @@ impl App {
             Tab::Dns => self.dns.ui(ui),
             Tab::Advanced => self.advanced.ui(ui),
             Tab::Export => {
-                self.export.ui(ui);
+                match self.export.ui(ui) {
+                    Some(tools::export::Ask::ShowOnMap) => {
+                        // A saved map on show gives way to the live map.
+                        self.map.show_live();
+                        self.tab = Tab::Map;
+                    }
+                    Some(tools::export::Ask::Handoff) => self.bundle.open_at_configs(),
+                    None => {}
+                }
                 // Its Client names choice is kept, so a site's backup
                 // reopens with the clients the Map shows.
                 if self.export.clients() != self.look.unifi_clients {

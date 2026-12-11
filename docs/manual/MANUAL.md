@@ -304,7 +304,7 @@ Drag a UniFi backup, SonicWall export or report, Meraki export, `/mapnetwork` ma
 |---|---|
 | **Map** | [Config Export](#10-config-export) reads the files and you stay on the Map, which redraws with them; a saved map opens as a saved map. A file being read shows as *Reading …* under the Map's toolbar, and one that can't be read says why in a message at the bottom of the window. A Meraki config is read too, but the Map doesn't draw it: a message says so |
 | **Notes** | A photo (PNG, JPEG, WebP) or notes (`.md`, `.txt`) go into [Notes](#12-notes), as **File ▾ › Open…** takes them. Anything else goes to Config Export; if nothing went into Notes, Config Export comes on screen to show it |
-| **Config Export** | It reads them, as **Open file…** does |
+| **Config Export** | It reads them, as **Open files…** does |
 | **Any other tab** | Config Export comes on screen and reads them |
 
 Files dropped while Config Export is still reading others wait their turn and are read right after; nothing dropped is lost. A saved map, wherever it's dropped, opens on the Map.
@@ -857,9 +857,9 @@ The status row counts fail, warn and pass. Each row shows its worst finding; cli
 | `.dc.html`, or a zip holding one | A map made by Claude's `/mapnetwork` | Yes: it becomes the map |
 | `.json` | A saved map (the Map's **Export JSON…**, yours or a colleague's) | Opens on the Map as a saved map, keeping its date |
 
-Open them with **Open file…** (pick several at once if you like), from the Map (**More › Open…**, the same file dialog), by dropping them on the window (see [Dropping files](#dropping-files)), or with **Open with → is-alive**. Opening from Config Export keeps you here; a saved map opens on the Map. 🔒 Everything happens on this computer: nothing is uploaded.
+Open them with **Open files…** (pick several at once if you like), from the Map (**More › Open…**, the same file dialog), by dropping them on the window (see [Dropping files](#dropping-files)), or with **Open with → is-alive**. Opening from Config Export keeps you here; a saved map opens on the Map. 🔒 Everything happens on this computer: nothing is uploaded.
 
-**While a file is being read** its name shows beside **Open file…** with a spinner. Files opened or dropped meanwhile wait their turn and are read right after, as are example maps picked on the Map.
+**While a file is being read** its name shows beside **Open files…** with a spinner. Files opened or dropped meanwhile wait their turn and are read right after, as are example maps picked on the Map.
 
 **A Claude Handoff zip** (`<site>.bundle.zip`) is made for Claude, not read back: opened here it says *that's a Claude Handoff zip*, and to open the backups and exports it was made from, or the map Claude made from it. A bundle you saved Claude's `.dc.html` map into opens as that map.
 
@@ -869,12 +869,14 @@ Open everything the visit has, even several of one kind: a client with two sites
 
 | Control | What it does |
 |---|---|
-| **Open file…** | Pick one or more files. It works while another file is being read: what you pick is read after it |
+| **Open files…** | Pick one or more files. It works while another file is being read: what you pick is read after it |
 | **Client names** | What becomes of device names, which are often people's. In a UniFi backup, whether its client list (every device that has connected) goes into the JSON and onto the Map: **none** (default here), **anonymized** (MAC, vendor and switch port kept, names replaced by tokens like `client-1a2b3c4d`), or **full** (real device names). In a Meraki export's **Save JSON…**, the names of DHCP reservations for phones, laptops and PCs: left out (**none**), the same kind of token, made from the MAC (**anonymized**), or kept (**full**); reservations for network gear, NAS, printers and cameras keep their names. Your choice is remembered, for every site, and the backups open now are read again with it |
-| **The sub-tabs** | One per file, named *kind · file name*. The file opened last is shown; past six, the oldest fold into an **n more** menu |
+| **The sub-tabs** | One per file, named *kind · file name*. The file opened last is shown; past six, the oldest fold into an **n more** menu. The `/mapnetwork` map the Map draws has an *on the Map* tag; a sub-tab's hover says whether its file is drawn |
+| **Show on Map** | Go to the Map. On a `/mapnetwork` map that isn't drawn, it draws that one instead of the other. Greyed for a Meraki config, which the Map doesn't draw |
+| **Claude Handoff…** | Open the [Claude Handoff](#19-claude-handoff) at its **Configs** step, where this file is already ticked |
+| **Close** | Close this file; it stays on disk |
+| **Copy** | Copy the summary (right of the headline) |
 | **Save JSON…** | Save the sanitized JSON: `<name>.unifidump.json`, `.sonicwall.json`, `.meraki.json` or `.mapnetwork.json` |
-| **Copy** | Copy the summary |
-| **Clear** | Close this file |
 
 **The summary** under the buttons lists what was read: the layers unpacked, what was kept and how many of each, what was left behind, and every secret field removed. Check it before sharing the JSON. A line such as *🔑 12 secrets from this file hidden in Notes* means those values (Wi-Fi passwords, VPN keys) are held in memory so [Notes](#12-notes) can hide them if they're ever typed or pasted there.
 
@@ -900,7 +902,7 @@ A visit can cover more than one controller or firewall. Open them all, together 
 | Several UniFi backups | Every controller's devices and clients on one map. A device or client in two backups (one controller's backups from two days) is drawn once, as the backup opened later has it. Each controller's sites keep their own box; two sites of one name (both *Default*) take the part of their backup's file name that differs: *Default (north)* and *Default (south)* | A file each: `unifi.unifidump.json`, then `unifi-2.unifidump.json` and so on |
 | Several SonicWall exports or reports | Each firewall is a gateway of its own under the internet, with what it heard. A settings export and a report of the same firewall are one card | `sonicwall.json`, `sonicwall-2.json`, … |
 | Several Meraki exports | Not on the Map (Meraki configs aren't drawn) | `meraki.json`, `meraki-2.json`, … |
-| Several `/mapnetwork` maps | The one opened last is the map | The one opened last |
+| Several `/mapnetwork` maps | The one opened last is the map; its sub-tab says *on the Map*. **Show on Map** on another draws that one instead | The one opened last |
 
 Opening a file again moves it to the end of the sub-tabs, so it counts as opened last.
 

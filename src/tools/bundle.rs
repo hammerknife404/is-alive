@@ -230,6 +230,12 @@ impl BundleTool {
         self.job.is_some()
     }
 
+    /// Config Export's Claude Handoff…: the wizard open at Configs.
+    pub fn open_at_configs(&mut self) {
+        self.open = true;
+        self.step = 1;
+    }
+
     /// The scene tour's picture of each step.
     pub(crate) fn step_for_shots(&mut self, step: usize) {
         self.step = step.min(STEPS.len() - 1);
