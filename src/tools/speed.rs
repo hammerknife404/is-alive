@@ -278,7 +278,7 @@ impl SpeedTool {
                     ui.selectable_value(&mut self.pick, Pick::File, "Download")
                         .on_hover_text(
                             "Download a file: any large file's direct link. Download only; \
-                             latency goes to 1.1.1.1",
+                             latency goes to 1.1.1.1.",
                         );
                     ui.selectable_value(&mut self.pick, Pick::Upload, "Upload")
                         .on_hover_text(
@@ -313,7 +313,7 @@ impl SpeedTool {
                         URL_W,
                         "https://host/100MB.bin",
                     )
-                    .on_hover_text("The file's direct link. 1 GB or more works best. Enter starts");
+                    .on_hover_text("The file's direct link. 1 GB or more works best. Enter starts the test.");
                     enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     servers(ui, speed::DOWNLOADS, &mut self.file_url);
                 }
@@ -327,7 +327,7 @@ impl SpeedTool {
                     )
                     .on_hover_text(
                         "Where to POST. It must answer 2xx and throw the data away; about 25 \
-                         MB goes per request, repeated for the test's duration. Enter starts",
+                         MB goes per request, repeated for the test's duration. Enter starts the test.",
                     );
                     enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                     servers(ui, speed::UPLOADS, &mut self.upload_url);

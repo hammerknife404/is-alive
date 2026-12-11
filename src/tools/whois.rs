@@ -120,13 +120,15 @@ impl Whois {
     }
 }
 /// Longest one server may take, from connecting to its last byte: a server
-/// that sends a byte every few seconds can't hold Look up for hours.
+/// that sends a byte every few seconds can't hold a lookup for hours.
 const WHOLE: Duration = Duration::from_secs(20);
 
 fn query(server: &str, name: &str) -> Result<String, String> {
     let timeout = Duration::from_secs(8);
     let deadline = std::time::Instant::now() + WHOLE;
-    let addresses = (server, 43).to_socket_addrs().map_err(|e| e.to_string())?;
+    let addresses = (server, 43)
+        .to_socket_addrs()
+        .map_err(|e| format!("couldn't look up {server}: {e}"))?;
     let mut stream = addresses
         .take(4)
         .find_map(|a| TcpStream::connect_timeout(&a, timeout).ok())
