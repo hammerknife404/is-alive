@@ -327,9 +327,13 @@ impl Report {
             Clients::Full => format!("  {CLIENTS:<14}{:>7}\n", self.count(CLIENTS)),
         };
         s += &format!(
-            "\nLeft in the backup: {} collection(s), {} document(s)\n",
-            self.dropped.len(),
-            self.dropped.values().sum::<usize>()
+            "\nLeft in the backup: {}, {}\n",
+            crate::widgets::plural(self.dropped.len(), "collection", "collections"),
+            crate::widgets::plural(
+                self.dropped.values().sum::<usize>(),
+                "document",
+                "documents"
+            )
         );
         for (c, n) in &self.dropped {
             s += &format!("  {c:<28}{n:>7}\n");

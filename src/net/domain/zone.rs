@@ -432,8 +432,14 @@ pub(super) fn expiry(d: &str) -> Check {
                 k.rec(format!("expires  {}", t.format("%Y-%m-%d")));
                 let days = (t.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_days();
                 match days {
-                    ..0 => k.fail(format!("expired {} day(s) ago", -days)),
-                    0..14 => k.fail(format!("expires in {days} day(s)")),
+                    ..0 => k.fail(format!(
+                        "expired {} ago",
+                        crate::widgets::plural(-days as usize, "day", "days")
+                    )),
+                    0..14 => k.fail(format!(
+                        "expires in {}",
+                        crate::widgets::plural(days as usize, "day", "days")
+                    )),
                     14..45 => k.warn(format!("expires in {days} days; check auto-renew")),
                     _ => k.pass(format!("expires in {days} days")),
                 }

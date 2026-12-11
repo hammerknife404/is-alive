@@ -192,6 +192,17 @@ const FORMAT: &str = "is-alive-results-1";
 /// The log's own cap with room for JSON's quoting and the tables.
 const FILE_MAX: u64 = 3 * MAX_BYTES as u64;
 
+/// The name a run's tool goes by on screen, for the name it's logged
+/// under: the same as the nav's. DNS Lookup's runs are logged as "Lookup"
+/// (in `results.json` files already saved, and in the handoff zip), so the
+/// stored name stays and only what's shown changes.
+pub(crate) fn shown_name(tool: &str) -> &str {
+    match tool {
+        "Lookup" => "DNS Lookup",
+        t => t,
+    }
+}
+
 /// Every tool that logs runs, by the name it logs under, with its table's
 /// columns: a saved run is read back only as one of these (names and
 /// columns are the app's own, never the file's).
@@ -228,6 +239,48 @@ pub fn site_file() -> Option<PathBuf> {
 /// A table cell for a value that wasn't looked at (a host a Smart sweep
 /// didn't port-check): Compare doesn't count it as a change.
 pub const NOT_CHECKED: &str = "not checked";
+
+/// A table column's name as a person reads it, for Results' table and
+/// Compare: "rtt_ms" is "RTT (ms)", "open_ports" "Open ports", "ip" "IP".
+/// The files keep the names as they are (CSV headers, JSON).
+pub fn column_title(col: &str) -> String {
+    let (base, unit) = [("_ms", "ms"), ("_pct", "%"), ("_dbm", "dBm")]
+        .into_iter()
+        .find_map(|(end, unit)| col.strip_suffix(end).map(|b| (b, Some(unit))))
+        .unwrap_or((col, None));
+    let words: Vec<String> = base
+        .split('_')
+        .filter(|w| !w.is_empty())
+        .enumerate()
+        .map(|(i, w)| {
+            let upper = [
+                "ip", "mac", "ttl", "rtt", "tls", "dns", "ssid", "bssid", "mos", "mb", "os", "url",
+                "id",
+            ];
+            if let Some(n) = w.strip_prefix("rtt").filter(|n| n.parse::<u8>().is_ok()) {
+                format!("RTT {n}")
+            } else if upper.contains(&w) {
+                w.to_uppercase()
+            } else if w == "mbps" {
+                "Mbps".into()
+            } else if w == "avg" {
+                "average".into()
+            } else if i == 0 {
+                let mut c = w.chars();
+                c.next()
+                    .map(|f| f.to_uppercase().chain(c).collect())
+                    .unwrap_or_default()
+            } else {
+                w.to_string()
+            }
+        })
+        .collect();
+    let mut s = words.join(" ");
+    if let Some(u) = unit {
+        s += &format!(" ({u})");
+    }
+    s
+}
 
 /// Hours Scratch's runs are kept for, from when each started.
 pub const SCRATCH_HOURS: i64 = 24;
@@ -639,6 +692,36 @@ fn longest_run(s: &str, c: char) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Results names a run's tool as the nav does, whatever it's logged as;
+    /// a tool logged under its nav name shows as it is.
+    #[test]
+    fn runs_show_under_the_names_the_nav_uses() {
+        assert_eq!(shown_name("Lookup"), crate::nav::name_of(crate::Tab::Dns));
+        assert_eq!(
+            shown_name("Domain Health"),
+            crate::nav::name_of(crate::Tab::Advanced)
+        );
+        assert_eq!(
+            shown_name("Port Check"),
+            crate::nav::name_of(crate::Tab::Ports)
+        );
+        assert_eq!(shown_name("Network checks"), "Network checks");
+    }
+
+    #[test]
+    fn columns_read_as_words_with_their_units() {
+        assert_eq!(column_title("rtt_ms"), "RTT (ms)");
+        assert_eq!(column_title("rtt2_ms"), "RTT 2 (ms)");
+        assert_eq!(column_title("open_ports"), "Open ports");
+        assert_eq!(column_title("ip"), "IP");
+        assert_eq!(column_title("tls_issued_to"), "TLS issued to");
+        assert_eq!(column_title("latency_avg_ms"), "Latency average (ms)");
+        assert_eq!(column_title("loss_pct"), "Loss (%)");
+        assert_eq!(column_title("signal_dbm"), "Signal (dBm)");
+        assert_eq!(column_title("mbps"), "Mbps");
+        assert_eq!(column_title("bssid"), "BSSID");
+    }
 
     /// Results caches indices into the log against its stamp. Clearing it,
     /// taking a run out, or loading another site's log of the same size

@@ -70,9 +70,11 @@ pub(super) fn day(created: &str) -> String {
 }
 
 impl MapView {
-    /// Compare the live map with a saved one from now on.
+    /// Compare the live map with a saved one from now on: Layers opens at
+    /// SINCE, where the changes are listed.
     pub(super) fn compare_with(&mut self, since: Since) {
         self.since = Some(since);
+        self.open_side_at(super::sidebar::SideJump::Since);
     }
 
     /// Work the comparison out again after a rebuild: during a sweep, once
@@ -183,8 +185,8 @@ pub(super) fn since_side(ui: &mut Ui, s: &Since, map: &Map) -> Option<SinceEv> {
                     widgets::toast("Changes copied", true);
                 }
                 if ui
-                    .button("Stop")
-                    .on_hover_text("Stop comparing: the marks go")
+                    .button("Stop comparing")
+                    .on_hover_text("The NEW and CHANGED marks go (so does the Since pill's ×)")
                     .clicked()
                 {
                     ev = Some(SinceEv::Stop);

@@ -65,7 +65,7 @@ impl Mtu {
                         "{host} has only an IPv6 address ({ip}): MTU measures IPv4 paths"
                     )));
                 }
-                Err(e) => return tx.send(Ev::Error(format!("could not resolve {host}: {e}"))),
+                Err(e) => return tx.send(Ev::Error(format!("couldn't resolve {host}: {e}"))),
             };
             tx.send(Ev::Resolved(ip));
             let route = netconf::adapter_to(ip);
@@ -151,21 +151,15 @@ impl Mtu {
     /// The tab's body in MTU mode, under the run bar.
     pub fn ui(&self, ui: &mut Ui) {
         let running = self.job.is_some();
-        if self.lines.is_empty() && self.verdict.is_none() && !running {
-            widgets::empty_state(
-                ui,
-                "Find a path's MTU",
-                "Enter a host and press Enter: Don't Fragment pings find the largest packet \
-                 that reaches it whole, from 1500 bytes down to 1280. Use a host across a VPN \
-                 or a site-to-site tunnel when ping works but RDP, file shares or Outlook \
-                 hang.",
-                &[],
-            );
-            return;
-        }
+        let fresh = self.lines.is_empty() && self.verdict.is_none() && !running;
+        // Drawn before the first run too, empty, as on every tab: the
+        // content starts at the same height.
         widgets::status_row(
             ui,
             |ui| {
+                if fresh {
+                    return;
+                }
                 if let Some(ip) = self.target {
                     ui.label(RichText::new(ip.to_string()).strong());
                     ui.separator();
@@ -194,6 +188,18 @@ impl Mtu {
                 });
             },
         );
+        if fresh {
+            widgets::empty_state(
+                ui,
+                "Find a path's MTU",
+                "Enter a host and press Enter: Don't Fragment pings find the largest packet \
+                 that reaches it whole, from 1500 bytes down to 1280. Use a host across a VPN \
+                 or a site-to-site tunnel when ping works but RDP, file shares or Outlook \
+                 hang.",
+                &[],
+            );
+            return;
+        }
         if let Some((v, _)) = &self.verdict {
             let c = colour(ui, v.status);
             ui.label(RichText::new(&v.detail).color(c));

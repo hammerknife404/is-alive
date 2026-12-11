@@ -343,6 +343,11 @@ pub struct SweepTool {
     imported: Option<Imported>,
     /// Import scan…: the file dialog, then the read, off the UI thread.
     importing: Option<Job<Picked>>,
+    /// When the last run started and ended, for Export ▾.
+    last_run: (String, String),
+    /// What a host's menu asked for (the row's right-click is drawn
+    /// inside the table), handed out by `ui`.
+    menu_ask: Option<crate::inspector::Ask>,
 }
 
 impl Default for SweepTool {
@@ -375,6 +380,8 @@ impl Default for SweepTool {
             searched: false,
             imported: None,
             importing: None,
+            last_run: (String::new(), String::new()),
+            menu_ask: None,
         }
     }
 }
@@ -387,8 +394,43 @@ const ARP_EVERY: Duration = Duration::from_secs(3);
 const IMPORT_TIP: &str = "Bring in an Advanced IP Scanner scan: its XML export (File › Export \
 › Export to XML), or rows pasted into a file. Its alive hosts take this tab's place as the last \
 run, with names, MACs, makers, NetBIOS, OS, web titles and the services it found, and go to the \
-Map, Results, the report and the Site Bundle like a sweep. Dead and unknown rows are counted, \
+Map, Results, the report and the Claude Handoff like a sweep. Dead and unknown rows are counted, \
 not imported. Logged-on users are never imported; shares and printers are counted, never named.";
+
+/// The button that brings a scan in (the run bar, and the empty tab's
+/// first step).
+const IMPORT: &str = "Import scan…";
+
+/// The count beside the box keeps at least this much room, so the box
+/// doesn't change width as a range is typed.
+const COUNT_ROOM: &str = "65,536 addresses";
+/// …and takes at most this much: a long error is cut (whole on hover).
+const COUNT_MAX: f32 = 220.0;
+/// The box is never narrower than this: a range still shows whole.
+const FIELD_MIN: f32 = 130.0;
+
+/// How wide `text` is as a label.
+fn text_width(ui: &Ui, text: &str) -> f32 {
+    egui::WidgetText::from(text)
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Button,
+        )
+        .size()
+        .x
+}
+
+/// How wide the run button is, running or not (▶ Start, or the spinner
+/// and ■ Stop), so the box keeps its width as a sweep starts and ends.
+fn run_button_width(ui: &Ui) -> f32 {
+    let pad = 2.0 * ui.spacing().button_padding.x;
+    let start = text_width(ui, "▶ Start") + pad;
+    let stop =
+        text_width(ui, "■ Stop") + pad + ui.spacing().interact_size.y + ui.spacing().item_spacing.x;
+    start.max(stop)
+}
 
 const ARP_TIP: &str = "Answered this machine's ARP request but not ping (a firewall or an \
 endpoint that drops ICMP). Only entries the OS has just confirmed count, not stale ones.";
@@ -517,7 +559,13 @@ impl SweepTool {
     }
 
     /// The tab; what the inspector asked for, if anything.
-    pub fn ui(&mut self, ui: &mut Ui, info: &HostInfo) -> Option<crate::inspector::Ask> {
+    /// `on_map`: the addresses the live map has a card for (On map).
+    pub fn ui(
+        &mut self,
+        ui: &mut Ui,
+        info: &HostInfo,
+        on_map: &HashSet<Ipv4Addr>,
+    ) -> Option<crate::inspector::Ask> {
         let mut ask = None;
         // Docked, the inspector takes the tab's right side top to bottom;
         // floating, it's drawn over the table after it.
@@ -526,7 +574,7 @@ impl SweepTool {
             crate::inspector::Dock::Docked(_)
         );
         if docked {
-            ask = self.inspector(ui);
+            ask = self.inspector(ui, on_map);
         }
         // First time the tab is shown: prefill with the host's own subnet.
         if !self.detected {
@@ -538,11 +586,40 @@ impl SweepTool {
         let running = self.poll();
 
         let mut enter = false;
-        // Wraps on a narrow window rather than cut off Start.
+        let mut import = false;
+        let count = self.plan_text();
+        // The box gives way first: Start, the count (one unit, never
+        // broken over lines) and Import scan… keep their size, and only
+        // when the box would get narrower than a range does Import scan…
+        // wrap to a row of its own.
+        let gap = ui.spacing().item_spacing.x;
+        let start_w = run_button_width(ui);
+        let own_w = count
+            .as_ref()
+            .map_or(0.0, |(t, ..)| text_width(ui, t))
+            .min(COUNT_MAX);
+        let mut count_w = count
+            .as_ref()
+            .map_or(0.0, |_| own_w.max(text_width(ui, COUNT_ROOM)))
+            .min(COUNT_MAX);
+        let import_w = text_width(ui, IMPORT) + 2.0 * ui.spacing().button_padding.x;
+        let mut room = ui.available_width()
+            - (widgets::LEAD_W + start_w + count_w + import_w + 5.0 * gap + 2.0);
+        // Narrow: the count gives up its spare room before Import scan…
+        // gives up the row.
+        if room < FIELD_MIN && room + (count_w - own_w) >= FIELD_MIN {
+            room += count_w - own_w;
+            count_w = own_w;
+        }
+        let one_row = room >= FIELD_MIN;
+        let w = if one_row {
+            room.min(520.0)
+        } else {
+            (room + import_w + gap).clamp(FIELD_MIN, 520.0)
+        };
         ui.horizontal_wrapped(|ui| {
             widgets::lead(ui, "Ranges");
             // Wide enough for a few targets; it scrolls past that.
-            let w = (ui.available_width() - 260.0).clamp(widgets::MAIN_W, 520.0);
             let r = widgets::line(
                 ui,
                 Field::Range,
@@ -562,7 +639,43 @@ impl SweepTool {
                 }
                 Action::None => {}
             }
-            self.plan_label(ui);
+            if let Some((text, warn, tip)) = &count {
+                let label = if *warn {
+                    RichText::new(text).color(widgets::warn())
+                } else {
+                    RichText::new(text).weak()
+                };
+                ui.allocate_ui_with_layout(
+                    vec2(count_w, ui.spacing().interact_size.y),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.set_min_width(count_w);
+                        let r = ui.add(egui::Label::new(label).truncate());
+                        if let Some(tip) = tip {
+                            r.on_hover_text(tip.as_str());
+                        }
+                    },
+                );
+            }
+            // At the right end of the row (an input, not a result).
+            if one_row {
+                ui.add_space((ui.available_size_before_wrap().x - import_w).max(0.0));
+            }
+            if ui
+                .add_enabled(
+                    !running && self.importing.is_none(),
+                    egui::Button::new(IMPORT).min_size(vec2(0.0, theme::TARGET_H)),
+                )
+                .on_hover_text(IMPORT_TIP)
+                .on_disabled_hover_text(if running {
+                    "Wait for the sweep to finish"
+                } else {
+                    "Picking a file…"
+                })
+                .clicked()
+            {
+                import = true;
+            }
         });
         let mut summary = vec![
             widgets::speed_name(self.threads, self.rate).to_string(),
@@ -583,16 +696,20 @@ impl SweepTool {
             ui.horizontal_wrapped(|ui| {
                 widgets::num(ui, "Timeout", &mut self.timeout_ms, 100..=10_000, " ms");
                 widgets::speed(ui, "sweep_speed", &mut self.threads, &mut self.rate);
-                ui.checkbox(&mut self.resolve_names, "Resolve names")
-                    .on_hover_text(
-                        "Name each device: from DNS, else the name it gives itself over NetBIOS \
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.resolve_names, "Resolve names"),
+                )
+                .on_hover_text(
+                    "Name each device: from DNS, else the name it gives itself over NetBIOS \
                      (Windows, NAS, many printers) or multicast DNS (Apple devices, printers, \
                      Linux). One small UDP question to each live device; off is quicker.\n\n\
                      On this computer's own network it also sends one DNS-SD (Bonjour) browse, \
                      which printers answer with their model, and one SSDP (UPnP) search. A \
                      device that answers only those, not ping or ARP, is listed too. Multicast \
                      stays on this segment: routed networks don't answer it",
-                    );
+                );
                 ui.label("Mgmt ports").on_hover_text(PORTS_TIP);
                 for p in PortCheck::ALL {
                     ui.radio_value(&mut self.ports, p, p.name())
@@ -603,78 +720,74 @@ impl SweepTool {
         widgets::error(ui, &self.err);
         ui.separator();
 
-        let mut import = false;
         widgets::status_row(
             ui,
             |ui| {
-                if self.total > 0 {
-                    ui.label(
-                        RichText::new(format!("{} alive", self.alive.len()))
-                            .color(widgets::ok())
-                            .strong(),
-                    );
-                    let arp = self.arp_only();
-                    if arp > 0 {
-                        ui.label(RichText::new(format!("({arp} ARP only)")).weak())
-                            .on_hover_text(ARP_TIP);
+                if self.total == 0 {
+                    return;
+                }
+                // What was swept (or the file brought in), then what it found.
+                let (what, tip) = match &self.imported {
+                    Some(im) => (
+                        format!("Imported: {}", im.file),
+                        format!(
+                            "Imported from Advanced IP Scanner: {}{} (it covered {}). Only \
+                             rows it marked alive become hosts; {} dead and {} unknown are \
+                             counted, not imported",
+                            im.file,
+                            im.date
+                                .as_ref()
+                                .map(|d| format!(", scanned {d}"))
+                                .unwrap_or_default(),
+                            self.ran,
+                            im.dead,
+                            im.unknown
+                        ),
+                    ),
+                    None => (self.ran.clone(), format!("Swept {}", self.ran)),
+                };
+                let most = (ui.available_width() * 0.32).clamp(90.0, 260.0);
+                ui.scope(|ui| {
+                    ui.set_max_width(most);
+                    ui.add(egui::Label::new(RichText::new(&what).strong()).truncate())
+                        .on_hover_text(tip);
+                });
+                ui.label(
+                    RichText::new(format!("{} alive", self.alive.len()))
+                        .color(widgets::ok())
+                        .strong(),
+                );
+                let arp = self.arp_only();
+                if arp > 0 {
+                    ui.label(RichText::new(format!("({arp} ARP only)")).weak())
+                        .on_hover_text(ARP_TIP);
+                }
+                let mc = self.multicast_only();
+                if mc > 0 {
+                    ui.label(RichText::new(format!("({mc} multicast only)")).weak())
+                        .on_hover_text(MULTICAST_TIP);
+                }
+                match &self.imported {
+                    // One count: a real scan has hundreds, and the buttons
+                    // share this row at 1120 wide.
+                    Some(im) => {
+                        ui.weak(format!("· {} not alive", im.dead + im.unknown));
                     }
-                    let mc = self.multicast_only();
-                    if mc > 0 {
-                        ui.label(RichText::new(format!("({mc} multicast only)")).weak())
-                            .on_hover_text(MULTICAST_TIP);
+                    None if running => {
+                        ui.weak(format!("· {} / {} probed", self.probed, self.total));
                     }
-                    match &self.imported {
-                        Some(im) => {
-                            // One count: a real scan has hundreds, and the
-                            // buttons share this row at 1120 wide.
-                            ui.label(format!("· imported · {} not alive", im.dead + im.unknown))
-                                .on_hover_text(format!(
-                                    "Imported from Advanced IP Scanner: {}{}. Only rows it \
-                                     marked alive become hosts; {} dead and {} unknown are \
-                                     counted, not imported.",
-                                    im.file,
-                                    im.date
-                                        .as_ref()
-                                        .map(|d| format!(", scanned {d}"))
-                                        .unwrap_or_default(),
-                                    im.dead,
-                                    im.unknown
-                                ));
-                        }
-                        None => {
-                            ui.label(format!("· {} / {} probed", self.probed, self.total));
-                        }
+                    None if self.stopped => {
+                        ui.weak(format!("· stopped at {} / {}", self.probed, self.total));
                     }
+                    None => {}
                 }
             },
             |ui| {
-                ui.add_enabled_ui(self.total > 0 && !running, |ui| {
-                    if ui
-                        .button("Inventory…")
-                        .on_hover_text("Save live hosts as JSON for /mapnetwork")
-                        .clicked()
-                    {
-                        widgets::save_file(
-                            "is-alive-inventory.json".into(),
-                            "JSON",
-                            vec!["json"],
-                            // The tech's own copy, as the table shows it.
-                            self.inventory(info, Clients::Full),
-                        );
-                    }
-                });
+                // Added right to left: Export ▾, Save…, Copy.
                 ui.add_enabled_ui(self.total > 0, |ui| {
+                    self.export_menu(ui, info, running);
                     widgets::save_button(ui, "sweep", || self.report());
                     widgets::copy_button(ui, || self.report());
-                });
-                ui.add_enabled_ui(!running && self.importing.is_none(), |ui| {
-                    if ui
-                        .button("Import scan…")
-                        .on_hover_text(IMPORT_TIP)
-                        .clicked()
-                    {
-                        import = true;
-                    }
                 });
             },
         );
@@ -703,7 +816,7 @@ impl SweepTool {
                 ui,
                 "Find what's on a network",
                     "Enter one or more subnets, ranges or addresses and press Enter. Every address is pinged and ARPed, with names, MACs and vendors. Scanned with Advanced IP Scanner? Import scan… brings in its XML export.",
-                    &[("Import scan…", IMPORT_TIP, self.importing.is_none())],
+                    &[(IMPORT, IMPORT_TIP, self.importing.is_none())],
                 )
                 .is_some()
                 {
@@ -711,21 +824,20 @@ impl SweepTool {
                 }
             return ask;
         }
-
         // Floating, the inspector covers the table, not the run bar above it.
         let below = ui.available_rect_before_wrap();
-        self.hosts_table(ui);
+        self.hosts_table(ui, on_map);
         if !docked {
             let mut over = ui.new_child(egui::UiBuilder::new().max_rect(below));
-            ask = ask.or(self.inspector(&mut over));
+            ask = ask.or(self.inspector(&mut over, on_map));
         }
-        ask
+        ask.or(self.menu_ask.take())
     }
 
     /// The hosts, one row each; a click opens one in the inspector (another
     /// click on it closes it). MAC and Vendor drop out, Vendor first, when the
     /// table gets too narrow: both are in the inspector.
-    fn hosts_table(&mut self, ui: &mut Ui) {
+    fn hosts_table(&mut self, ui: &mut Ui, on_map: &HashSet<Ipv4Addr>) {
         let width = ui.available_width();
         // An imported scan has no TTL: the column goes, so MAC fits.
         let cols = columns(width, self.checked_ports(), self.imported.is_none());
@@ -744,7 +856,7 @@ impl SweepTool {
             egui::Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color),
         );
         let mut pick = None;
-        let nets = self.networks();
+        let mut asked = None;
         egui::ScrollArea::vertical().auto_shrink(false).show_rows(
             ui,
             row_h,
@@ -786,7 +898,18 @@ impl SweepTool {
                                 weak,
                             ),
                             Col::Vendor => (self.vendor(h), &font, text),
-                            Col::Name => (h.name.clone().unwrap_or_default(), &font, text),
+                            Col::Name => {
+                                // The gateway and this machine, marked faintly.
+                                name_cell(
+                                    ui.painter(),
+                                    r,
+                                    h.name.as_deref().unwrap_or(""),
+                                    self.role(h.ip),
+                                    &font,
+                                    (text, weak),
+                                );
+                                continue;
+                            }
                             Col::Ports
                                 if !h.checked
                                     && self.job.is_some()
@@ -811,79 +934,63 @@ impl SweepTool {
                     if resp.clicked() {
                         pick = Some((!on).then_some(h.ip));
                     }
-                    // Right-click: its copies (only what it has), then
-                    // Wake, as on a Map card.
-                    let copies = row_copies(h, &self.vendor(h));
-                    let wake = wake_target(h, &nets);
+                    // Right-click: the same menu as the inspector's ⋯.
                     resp.context_menu(|ui| {
-                        for (what, value) in &copies {
-                            let b = egui::Button::new(format!("Copy {what}"))
-                                .shortcut_text(widgets::short(value, 24))
-                                .min_size(vec2(0.0, theme::TARGET_H));
-                            if ui.add(b).clicked() {
-                                widgets::copy(ui.ctx(), value.clone());
-                                widgets::toast("Copied to the clipboard", true);
-                                ui.close();
-                            }
-                        }
-                        if let Some(t) = &wake {
-                            ui.separator();
-                            if ui
-                                .add(
-                                    egui::Button::new("Wake (Wake-on-LAN)")
-                                        .min_size(vec2(0.0, theme::TARGET_H)),
-                                )
-                                .on_hover_text(wake_tip(t))
-                                .clicked()
-                            {
-                                wol::wake_all(vec![*t]);
-                                ui.close();
-                            }
-                        }
+                        asked = asked.take().or(self.host_menu(ui, h, on_map));
                     });
                 }
             },
         );
         if let Some(p) = pick {
             self.picked = p;
+            ui.ctx().request_repaint();
+        }
+        self.menu_ask = self.menu_ask.take().or(asked);
+    }
+
+    /// What `ip` is to this machine: its gateway, or itself.
+    fn role(&self, ip: Ipv4Addr) -> Option<&'static str> {
+        if self.local.gateway == Some(ip) {
+            Some("gateway")
+        } else if self.local.lan.is_some_and(|(me, _)| me == ip) {
+            Some("this machine")
+        } else {
+            None
         }
     }
 
-    /// The picked host in the inspector; what its buttons asked for.
-    fn inspector(&mut self, ui: &mut Ui) -> Option<crate::inspector::Ask> {
-        use crate::inspector::{self as insp, Act, Ask};
-        let h = self.alive.iter().find(|h| Some(h.ip) == self.picked)?;
-        let ip = h.ip;
-        let kind = if self.local.gateway == Some(ip) {
-            "Gateway".to_string()
-        } else if self.local.lan.is_some_and(|(me, _)| me == ip) {
-            "This machine".to_string()
-        } else if h.via.ais {
-            "Host · imported".to_string()
-        } else if h.via.multicast_only() {
-            format!("Host · {} only", h.via.multicast())
-        } else if h.rtt.is_none() {
-            "Host · ARP only".to_string()
-        } else {
-            "Host".to_string()
-        };
-        let via = h.via;
-        let upnp = h.ssdp.clone();
-        let title = h.name.clone().unwrap_or_else(|| ip.to_string());
-        let named = h.name.is_some();
-        let mac = h.mac.as_ref().map(mac::fmt);
-        let vendor = self.vendor(h);
-        let (name_from, mac_from) = (h.name_from, h.mac_from);
-        let (rtt, ttl, ports_open) = (h.rtt, h.ttl, h.open.clone());
-        let web = insp::web_url(ip, &ports_open);
-        let (checked, ran) = (h.checked, self.ran_ports);
-        let web_title = h.web.clone();
-        let cert = h.cert.as_deref().cloned();
-        let found = h.dnssd.clone();
-        let scanned = h.ais.clone();
-        let scan_date = self.imported.as_ref().and_then(|i| i.date.clone());
+    /// A host's menu, on its row's right-click and behind the inspector's
+    /// ⋯, in the Map card's order: its copies (only what it has), Copy all
+    /// details, Wake; then Domain join and On map. What it asked for.
+    fn host_menu(
+        &self,
+        ui: &mut Ui,
+        h: &Host,
+        on_map: &HashSet<Ipv4Addr>,
+    ) -> Option<crate::inspector::Ask> {
+        use crate::inspector::Ask;
+        let mut ask = None;
+        let item = |text: &str| egui::Button::new(text).min_size(vec2(0.0, theme::TARGET_H));
+        for (what, value) in row_copies(h, &self.vendor(h)) {
+            let b = item(&format!("Copy {what}")).shortcut_text(widgets::short(&value, 24));
+            if ui.add(b).clicked() {
+                widgets::copy(ui.ctx(), value);
+                widgets::toast(format!("{} copied", upper_first(what)), true);
+                ui.close();
+            }
+        }
+        if ui
+            .add(item("Copy all details"))
+            .on_hover_text("Its name, address and everything the inspector lists, as text")
+            .clicked()
+        {
+            widgets::copy(ui.ctx(), self.card(h).text());
+            widgets::toast("Host details copied", true);
+            ui.close();
+        }
+        ui.separator();
         let wake = wake_target(h, &self.networks());
-        let wake_tip = wake.as_ref().map_or_else(
+        let tip = wake.as_ref().map_or_else(
             || {
                 "No MAC to wake it by: Wake-on-LAN needs the card's real MAC, from ARP on this \
                  network or NetBIOS (a private MAC doesn't wake)"
@@ -891,246 +998,406 @@ impl SweepTool {
             },
             wake_tip,
         );
-        let also: Vec<String> = h
-            .also
-            .iter()
-            .map(|m| {
-                format!("{} {}", mac::fmt(m), map_vendor_label(m))
-                    .trim_end()
-                    .to_string()
-            })
-            .collect();
+        if ui
+            .add_enabled(wake.is_some(), item("Wake (Wake-on-LAN)"))
+            .on_hover_text(&tip)
+            .on_disabled_hover_text(&tip)
+            .clicked()
+            && let Some(t) = wake
+        {
+            wol::wake_all(vec![t]);
+            ui.close();
+        }
+        ui.separator();
+        if ui
+            .add(item("Domain join"))
+            .on_hover_text(
+                "Put it in Domain join's Other computers box, to ask whether it's joined to \
+                 Active Directory. Nothing is sent until you press Start",
+            )
+            .clicked()
+        {
+            ask = Some(Ask::Join(h.ip.to_string()));
+            ui.close();
+        }
+        let mapped = on_map.contains(&h.ip);
+        if ui
+            .add_enabled(mapped, item("On map"))
+            .on_hover_text("Select it on the Map")
+            .on_disabled_hover_text(
+                "Not on the map: the live map has no card at this address (another \
+                 network's map is open, or its clients are folded into one card)",
+            )
+            .clicked()
+        {
+            ask = Some(Ask::OnMap(h.ip));
+            ui.close();
+        }
+        ask
+    }
+
+    /// What the inspector shows of `h`, in its order; Copy all details
+    /// copies the same.
+    fn card(&self, h: &Host) -> Card {
+        let ip = h.ip;
+        let kind = match self.role(ip) {
+            Some("gateway") => "Gateway".to_string(),
+            Some(_) => "This machine".to_string(),
+            None if h.via.ais => "Host · imported".to_string(),
+            None if h.via.multicast_only() => format!("Host · {} only", h.via.multicast()),
+            None if h.rtt.is_none() => "Host · ARP only".to_string(),
+            None => "Host".to_string(),
+        };
+        let title = h.name.clone().unwrap_or_else(|| ip.to_string());
+        let mut c = Card {
+            kind,
+            address: h.name.is_some().then(|| ip.to_string()),
+            title,
+            ..Card::default()
+        };
+
+        // Worth knowing before anything else.
+        if !h.also.is_empty() {
+            c.warnings.push(
+                "Duplicate IP? This address answered from more than one MAC during the \
+                 sweep: two devices may be using it, or it failed over mid-sweep"
+                    .into(),
+            );
+            for m in &h.also {
+                let also = format!("{} {}", mac::fmt(m), map_vendor_label(m));
+                c.also.push(also.trim_end().to_string());
+            }
+        }
+        if ip.is_link_local() {
+            c.warnings.push(format!(
+                "Self-assigned address (169.254.x.x): {}",
+                crate::map::NO_DHCP
+            ));
+        }
+
+        // Details: what isn't in the header already.
+        let row = |k: &'static str, v: String, mono: bool| Row { k, v, mono };
+        if let Some(m) = &h.mac {
+            c.details.push(row("MAC", mac::fmt(m), true));
+            match h.mac_from {
+                Some("netbios") => {
+                    c.details
+                        .push(row("MAC from", "the device, over NetBIOS".into(), false));
+                }
+                Some("ais") => {
+                    c.details
+                        .push(row("MAC from", "Advanced IP Scanner".into(), false));
+                }
+                _ => {}
+            }
+        }
+        let vendor = self.vendor(h);
+        if !vendor.is_empty() {
+            c.details.push(row("Vendor", vendor, false));
+        }
+        let from = match h.name_from {
+            Some("dns") => "DNS",
+            Some("netbios") => "the device, over NetBIOS",
+            Some("mdns") => "the device, over multicast DNS",
+            Some("ais") => "Advanced IP Scanner",
+            _ => "",
+        };
+        if h.name.is_some() && !from.is_empty() {
+            c.details.push(row("Name from", from.into(), false));
+        }
+        c.details.push(row("Found by", h.via.words(), false));
+        let ping = match h.rtt {
+            Some(t) => row("Ping", widgets::fmt_ms(t), true),
+            None if h.via.ais => row(
+                "Ping",
+                "not pinged from here; Advanced IP Scanner found it alive".into(),
+                false,
+            ),
+            None if h.via.arp => row("Ping", "no reply; it answered ARP".into(), false),
+            None => row(
+                "Ping",
+                format!("no reply; it answered {} only", h.via.multicast()),
+                false,
+            ),
+        };
+        c.details.push(ping);
+        if let Some(t) = h.ttl {
+            c.details.push(row("TTL", t.to_string(), true));
+        }
+        if h.via.multicast_only() {
+            c.details_note =
+                Some("Found only by the multicast browse: it didn't answer ping or ARP.".into());
+        }
+
+        // Open ports, or why there are none to show.
+        let ran = self.ran_ports;
+        let why = if h.via.ais && !h.checked {
+            Some(
+                "Advanced IP Scanner didn't record its service checks for this host. Use Port \
+                 Check to check it from here.",
+            )
+        } else if h.via.ais && h.open.is_empty() {
+            Some(
+                "Advanced IP Scanner found none of FTP, HTTP, HTTPS or RDP. It checks only \
+                 those: use Port Check for the rest.",
+            )
+        } else if !h.checked && ran == PortCheck::Smart {
+            Some(
+                "Not checked: Smart skips phones and laptops (a private MAC, or a laptop or \
+                 phone network card's maker). Use Port Check, or sweep with Mgmt ports: All \
+                 hosts.",
+            )
+        } else if !h.checked && ran == PortCheck::Off {
+            Some(
+                "Not checked: this sweep ran with Mgmt ports Off. Use Port Check, or sweep \
+                 again with Mgmt ports on (Options).",
+            )
+        } else if !h.checked {
+            Some(
+                "Not checked: the sweep was stopped before its port check reached it. Use \
+                 Port Check, or sweep again.",
+            )
+        } else if h.open.is_empty() {
+            Some("None of the management ports answered.")
+        } else {
+            None
+        };
+        c.ports_why = why.map(str::to_string);
+        if why.is_none() {
+            c.ports = h
+                .open
+                .iter()
+                .map(|p| match ports::service_name(*p) {
+                    "" => p.to_string(),
+                    s => format!("{p} {s}"),
+                })
+                .collect();
+            if h.via.ais {
+                c.ports_note = Some(
+                    "As Advanced IP Scanner found them: it checks FTP, HTTP, HTTPS and RDP only.",
+                );
+            }
+        }
+
+        // What the device says of itself, a section each.
+        if h.web.is_some() || h.cert.is_some() {
+            let mut p = Part {
+                title: "Web page",
+                ..Part::default()
+            };
+            if let Some(t) = &h.web {
+                p.rows.push(row("Title", t.clone(), false));
+            }
+            if let Some(cert) = h.cert.as_deref() {
+                cert_rows(&mut p.rows, cert);
+                p.note = Some(CERT_NOTE.into());
+            }
+            c.parts.push(p);
+        }
+        if let Some(f) = h.dnssd.as_deref() {
+            let mut p = Part {
+                title: "DNS-SD",
+                note: Some(DNSSD_NOTE.into()),
+                ..Part::default()
+            };
+            if let Some(m) = f.model() {
+                p.rows.push(row("Model", m.to_string(), false));
+            }
+            if !f.rp.is_empty() {
+                p.rows.push(row("Queue", f.rp.join(", "), true));
+            }
+            if !f.pdl.is_empty() {
+                p.rows.push(row("Languages", languages(&f.pdl), false));
+            }
+            if !f.services.is_empty() {
+                p.rows.push(row("Services", f.services.join(" "), true));
+            }
+            c.parts.push(p);
+        }
+        if let Some(u) = h.ssdp.as_deref() {
+            let mut p = Part {
+                title: "UPnP",
+                note: Some(SSDP_NOTE.into()),
+                ..Part::default()
+            };
+            if let Some(sv) = &u.server {
+                p.rows.push(row("Server", sv.clone(), false));
+            }
+            let kinds = upnp_kinds(&u.types);
+            if !kinds.is_empty() {
+                p.rows.push(row("Types", kinds, false));
+            }
+            c.parts.push(p);
+        }
+        // Multicast stays on this segment: said once, after the last
+        // section it explains.
+        if h.dnssd.is_some() || h.ssdp.is_some() || h.via.multicast_only() {
+            let last = c
+                .parts
+                .iter_mut()
+                .rev()
+                .find(|p| matches!(p.title, "DNS-SD" | "UPnP"));
+            let note = match last {
+                Some(p) => p.note.get_or_insert_with(String::new),
+                None => c.details_note.get_or_insert_with(String::new),
+            };
+            if !note.is_empty() {
+                note.push(' ');
+            }
+            note.push_str(SEGMENT_NOTE);
+        }
+        if let Some(a) = h.ais.as_deref() {
+            let mut p = Part {
+                title: "Imported",
+                note: Some(AIS_NOTE.into()),
+                ..Part::default()
+            };
+            if let Some(d) = self.imported.as_ref().and_then(|i| i.date.clone()) {
+                p.rows.push(row("Scanned", d, false));
+            }
+            for (k, v) in [
+                ("OS", &a.os),
+                ("NetBIOS", &a.netbios_name),
+                ("Workgroup", &a.netbios_group),
+                ("TLS", &a.tls),
+                ("HTTPS server", &a.https),
+                ("FTP", &a.ftp),
+                ("RDP", &a.rdp),
+            ] {
+                if let Some(v) = v {
+                    p.rows.push(row(k, v.clone(), false));
+                }
+            }
+            let sh = shared(a);
+            if !sh.is_empty() {
+                p.rows
+                    .push(row("Shared", format!("{sh} (names not imported)"), false));
+            }
+            c.parts.push(p);
+        }
+        c
+    }
+
+    /// The picked host in the inspector; what its buttons and ⋯ asked for.
+    fn inspector(
+        &mut self,
+        ui: &mut Ui,
+        on_map: &HashSet<Ipv4Addr>,
+    ) -> Option<crate::inspector::Ask> {
+        use crate::inspector::{self as insp, Act, Ask};
+        let h = self.alive.iter().find(|h| Some(h.ip) == self.picked)?;
+        let ip = h.ip;
+        let card = self.card(h);
+        let address = ip.to_string();
+
+        // Ping · Port Check · Traceroute · SNMP, then Web, SSH and RDP
+        // where they're open (Web also where ports weren't checked), as on
+        // a Map card.
+        enum Do {
+            Ask(Ask),
+            Snmp,
+            Web(String),
+            Connect(crate::connect::Plan),
+        }
         let (snmp_ok, snmp_tip) = crate::tools::snmp::button(ip.into());
+        let mut acts: Vec<(String, String, bool, Do)> = vec![
+            (
+                "Ping".into(),
+                "Ping it in the Ping tab".into(),
+                true,
+                Do::Ask(Ask::Ping(address.clone())),
+            ),
+            (
+                "Port Check".into(),
+                "Check its ports in the Port Check tab".into(),
+                true,
+                Do::Ask(Ask::Ports(address.clone())),
+            ),
+            (
+                "Traceroute".into(),
+                "Trace the route to it in the Traceroute tab".into(),
+                true,
+                Do::Ask(Ask::Trace(address.clone())),
+            ),
+            ("SNMP".into(), snmp_tip, snmp_ok, Do::Snmp),
+        ];
+        if insp::web_open(&h.open) || !h.checked || h.web.is_some() {
+            let url = insp::web_url(ip, &h.open);
+            let tip = if insp::web_open(&h.open) {
+                format!("Open {url} in your browser")
+            } else {
+                format!("Open {url} in your browser (its ports weren't checked)")
+            };
+            acts.push(("Web".into(), tip, true, Do::Web(url)));
+        }
+        for kind in [crate::connect::Kind::Ssh, crate::connect::Kind::Rdp] {
+            if !h.open.contains(&kind.port()) {
+                continue;
+            }
+            if let Some(plan) = crate::connect::plan(kind, ip) {
+                acts.push((
+                    kind.label().to_string(),
+                    format!(
+                        "Opens {}. It asks for the log-in; nothing is stored.",
+                        plan.what
+                    ),
+                    true,
+                    Do::Connect(plan),
+                ));
+            }
+        }
+
         let mut open = true;
         let mut ask = None;
-        let address = ip.to_string();
+        let mut menu = None;
         insp::show(ui, "sweep_inspector", &mut open, |ui, open| {
-            insp::header(
+            insp::header_with(
                 ui,
-                &kind,
-                &title,
-                named.then_some(address.as_str()),
-                Some(open),
-            );
-            let web_tip = format!("Open {web} in the browser");
-            let acts = [
-                Act {
-                    label: "Ping",
-                    tip: "Ping it in the Ping tab",
-                    enabled: true,
-                },
-                Act {
-                    label: "Ports",
-                    tip: "Check its ports in the Port Check tab",
-                    enabled: true,
-                },
-                Act {
-                    label: "Trace",
-                    tip: "Trace the route to it in the Traceroute tab",
-                    enabled: true,
-                },
-                Act {
-                    label: "Web",
-                    tip: &web_tip,
-                    enabled: true,
-                },
-                Act {
-                    label: "On map",
-                    tip: "Select it on the Map",
-                    enabled: true,
-                },
-                Act {
-                    label: "Domain join",
-                    tip: "Put it in Domain join's Other computers box, to ask whether it's \
-                          joined to Active Directory. Nothing is sent until you press Start",
-                    enabled: true,
-                },
-                Act {
-                    label: "Wake",
-                    tip: &wake_tip,
-                    enabled: wake.is_some(),
-                },
-                Act {
-                    label: "SNMP",
-                    tip: &snmp_tip,
-                    enabled: snmp_ok,
-                },
-            ];
-            match insp::actions(ui, &acts) {
-                Some(0) => ask = Some(Ask::Ping(address.clone())),
-                Some(1) => ask = Some(Ask::Ports(address.clone())),
-                Some(2) => ask = Some(Ask::Trace(address.clone())),
-                Some(3) => insp::open(web.clone()),
-                Some(4) => ask = Some(Ask::OnMap(ip)),
-                Some(5) => ask = Some(Ask::Join(address.clone())),
-                Some(6) => {
-                    if let Some(t) = wake {
-                        wol::wake_all(vec![t]);
+                &card.kind,
+                None,
+                &card.title,
+                |_| {},
+                |ui| {
+                    if insp::icon_button(ui, "×", "Close (Esc on a small window)").clicked() {
+                        *open = false;
                     }
+                    let b = insp::icon_button(ui, "⋯", "Menu (same as right-clicking its row)");
+                    b.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Host menu")
+                    });
+                    menu = Some(b);
+                },
+            );
+            if let Some(a) = &card.address {
+                insp::address(ui, a);
+            }
+            ui.add_space(4.0);
+            let shown: Vec<Act> = acts
+                .iter()
+                .map(|(label, tip, enabled, _)| Act {
+                    label,
+                    tip,
+                    enabled: *enabled,
+                })
+                .collect();
+            if let Some(k) = insp::actions(ui, &shown) {
+                match acts.swap_remove(k).3 {
+                    Do::Ask(a) => ask = Some(a),
+                    Do::Snmp => crate::tools::snmp::start(ui.ctx(), ip.into()),
+                    Do::Web(url) => insp::open(url),
+                    Do::Connect(plan) => crate::connect::launch(plan),
                 }
-                Some(7) => crate::tools::snmp::start(ui.ctx(), ip.into()),
-                _ => {}
             }
             // Under the buttons, so what SNMP read shows where it was asked.
             crate::tools::snmp::section(ui, ip.into());
-            insp::section(ui, "Details");
-            insp::row(ui, "Address", &address, true);
-            if let Some(m) = &mac {
-                insp::row(ui, "MAC", m, true);
-                if mac_from == Some("netbios") {
-                    insp::row(ui, "MAC from", "the device, over NetBIOS", false);
-                } else if mac_from == Some("ais") {
-                    insp::row(ui, "MAC from", "Advanced IP Scanner", false);
-                }
-            }
-            if !vendor.is_empty() {
-                insp::row(ui, "Vendor", &vendor, false);
-            }
-            if let Some(t) = &web_title {
-                insp::row(ui, "Web page", t, false);
-            }
-            if let Some(c) = &cert {
-                cert_rows(ui, c);
-            }
-            insp::row(ui, "Found by", &via.words(), false);
-            if via.multicast_only() {
-                insp::note(ui, MULTICAST_NOTE);
-            }
-            if let Some(a) = &scanned {
-                if let Some(d) = &scan_date {
-                    insp::row(ui, "Scanned", d, false);
-                }
-                for (k, v) in [
-                    ("OS", &a.os),
-                    ("NetBIOS", &a.netbios_name),
-                    ("Workgroup", &a.netbios_group),
-                    ("TLS", &a.tls),
-                    ("HTTPS server", &a.https),
-                    ("FTP", &a.ftp),
-                    ("RDP", &a.rdp),
-                ] {
-                    if let Some(v) = v {
-                        insp::row(ui, k, v, false);
-                    }
-                }
-                let sh = shared(a);
-                if !sh.is_empty() {
-                    insp::row(ui, "Shared", &format!("{sh} (names not imported)"), false);
-                }
-                insp::note(ui, AIS_NOTE);
-            }
-            if let Some(f) = &found {
-                if let Some(m) = f.model() {
-                    insp::row(ui, "Model", m, false);
-                }
-                if !f.rp.is_empty() {
-                    insp::row(ui, "Queue", &f.rp.join(", "), true);
-                }
-                if !f.pdl.is_empty() {
-                    insp::row(ui, "Languages", &languages(&f.pdl), false);
-                }
-                if !f.services.is_empty() {
-                    insp::row(ui, "Services", &f.services.join(" "), true);
-                }
-                insp::note(ui, DNSSD_NOTE);
-            }
-            if let Some(u) = &upnp {
-                if let Some(sv) = &u.server {
-                    insp::row(ui, "UPnP", sv, false);
-                }
-                let kinds = upnp_kinds(&u.types);
-                if !kinds.is_empty() {
-                    insp::row(ui, "UPnP types", &kinds, false);
-                }
-                insp::note(ui, SSDP_NOTE);
-            }
-            for m in &also {
-                insp::row(ui, "Also from", m, true);
-            }
-            if !also.is_empty() {
-                insp::note(
-                    ui,
-                    "⚠ This address answered from more than one MAC during the sweep: two \
-                     devices may be using it (a duplicate IP), or it failed over mid-sweep.",
-                );
-            }
-            if named {
-                insp::row(ui, "Name", &title, false);
-                let from = match name_from {
-                    Some("dns") => "DNS",
-                    Some("netbios") => "the device, over NetBIOS",
-                    Some("mdns") => "the device, over multicast DNS",
-                    Some("ais") => "Advanced IP Scanner",
-                    _ => "",
-                };
-                if !from.is_empty() {
-                    insp::row(ui, "Name from", from, false);
-                }
-            }
-            match rtt {
-                Some(t) => insp::row(ui, "Ping", &widgets::fmt_ms(t), true),
-                None if via.ais => insp::row(
-                    ui,
-                    "Ping",
-                    "not pinged from here; Advanced IP Scanner found it alive",
-                    false,
-                ),
-                None if via.arp => insp::row(ui, "Ping", "no reply; it answered ARP", false),
-                None => insp::row(
-                    ui,
-                    "Ping",
-                    &format!("no reply; it answered {} only", via.multicast()),
-                    false,
-                ),
-            }
-            if let Some(t) = ttl {
-                insp::row(ui, "TTL", &t.to_string(), true);
-            }
-            insp::section(ui, "Open ports");
-            if via.ais && !checked {
-                insp::note(
-                    ui,
-                    "Advanced IP Scanner didn't record its service checks for this host. Use \
-                     Ports to check it from here.",
-                );
-            } else if via.ais && ports_open.is_empty() {
-                insp::note(
-                    ui,
-                    "Advanced IP Scanner found none of FTP, HTTP, HTTPS or RDP. It checks only \
-                     those: use Ports for the rest.",
-                );
-            } else if !checked && ran == PortCheck::Smart {
-                insp::note(
-                    ui,
-                    "Not checked: Smart skips phones and laptops (a private MAC, or a laptop or \
-                     phone network card's maker). Use Ports, or sweep with Mgmt ports: All hosts.",
-                );
-            } else if !checked {
-                insp::note(
-                    ui,
-                    "Not checked: set Mgmt ports (Options) to Smart or All hosts before the \
-                     sweep, or use Ports.",
-                );
-            } else if ports_open.is_empty() {
-                insp::note(ui, "None of the management ports answered.");
-            } else {
-                let chips: Vec<String> = ports_open
-                    .iter()
-                    .map(|p| match ports::service_name(*p) {
-                        "" => p.to_string(),
-                        s => format!("{p} {s}"),
-                    })
-                    .collect();
-                insp::chips(ui, &chips);
-                if via.ais {
-                    insp::note(
-                        ui,
-                        "As Advanced IP Scanner found them: it checks FTP, HTTP, HTTPS and RDP \
-                         only.",
-                    );
-                }
-            }
+            card.show(ui);
         });
+        if let Some(b) = menu
+            && let Some(h) = self.alive.iter().find(|h| h.ip == ip)
+            && let Some(r) = egui::Popup::menu(&b).show(|ui| self.host_menu(ui, h, on_map))
+        {
+            ask = ask.or(r.inner);
+        }
         if !open {
             self.picked = None;
         }
@@ -1180,6 +1447,7 @@ impl SweepTool {
             return None;
         }
         let started = self.run_started.take()?;
+        self.last_run = (started.clone(), log::now());
         let out = self.output();
         let table = out.as_ref().and_then(|_| self.table());
         Some((started, log::body(out, &self.err), table))
@@ -1227,14 +1495,16 @@ impl SweepTool {
         let dup = self.alive.iter().filter(|h| !h.also.is_empty()).count();
         if dup > 0 {
             s += &format!(
-                "⚠ {dup} address(es) answered from more than one MAC: a duplicate IP, or a \
-                 failover during the sweep\n"
+                "⚠ {} answered from more than one MAC: a duplicate IP, or a failover during \
+                 the sweep\n",
+                widgets::plural(dup, "address", "addresses")
             );
         }
         let selfie = self.alive.iter().filter(|h| h.ip.is_link_local()).count();
         if selfie > 0 {
             s += &format!(
-                "⚠ {selfie} self-assigned address(es) (169.254.x.x): {}\n",
+                "⚠ {} (169.254.x.x): {}\n",
+                widgets::plural(selfie, "self-assigned address", "self-assigned addresses"),
                 crate::map::NO_DHCP
             );
         }
@@ -1246,8 +1516,8 @@ impl SweepTool {
             );
             if im.skipped > 0 {
                 s += &format!(
-                    "{} row(s) skipped: no IPv4 address, or a second row for one address\n",
-                    im.skipped
+                    "{} skipped: no IPv4 address, or a second row for one address\n",
+                    widgets::plural(im.skipped, "row", "rows")
                 );
             }
             if im.cut {
@@ -1401,7 +1671,7 @@ impl SweepTool {
     /// Site inventory for /mapnetwork: facts only, no role guesses.
     /// The live hosts as JSON for /mapnetwork. `clients` says what
     /// becomes of the names of hosts that look like a phone, laptop or PC
-    /// (the Site Bundle's setting; Full for the tech's own save).
+    /// (the Claude Handoff's setting; Full for the tech's own save).
     pub fn inventory(&self, info: &HostInfo, clients: Clients) -> String {
         // The segment the scanner sat on when the run started. An imported
         // scan ran on another computer, whose segment isn't known.
@@ -1545,37 +1815,98 @@ impl SweepTool {
     }
 
     /// Beside the box: how many targets and addresses it lists, or what's
-    /// wrong with it, read again only when the text changes.
-    fn plan_label(&mut self, ui: &mut Ui) {
+    /// wrong with it (true: a warning), and its hover; read again only
+    /// when the text changes. None for an empty box.
+    fn plan_text(&mut self) -> Option<(String, bool, Option<String>)> {
         let fresh = self.plan.as_ref().is_some_and(|(t, _)| *t == self.range);
         if !fresh {
             let r = targets::count(&self.range);
             self.plan = Some((self.range.clone(), r));
         }
-        let Some((_, r)) = &self.plan else { return };
+        let (_, r) = self.plan.as_ref()?;
         match r {
-            Ok((1, n)) => {
-                ui.weak(format!(
-                    "{} address{}",
+            Ok((1, n)) => Some((
+                format!(
+                    "{} {}",
                     subnet::group(*n as u128),
-                    if *n == 1 { "" } else { "es" }
-                ));
+                    if *n == 1 { "address" } else { "addresses" }
+                ),
+                false,
+                None,
+            )),
+            Ok((parts, n)) => Some((
+                format!("{parts} targets · {} addresses", subnet::group(*n as u128)),
+                false,
+                Some("Overlapping targets are swept once".into()),
+            )),
+            Err(_) if self.range.trim().is_empty() => None,
+            Err(e) => Some((format!("⚠ {e}"), true, Some(e.clone()))),
+        }
+    }
+
+    /// Export ▾ at the end of the status row: the run as Results exports
+    /// it (CSV, JSON, Markdown, HTML), then the inventory for /mapnetwork.
+    fn export_menu(&self, ui: &mut Ui, info: &HostInfo, running: bool) {
+        let mut picked = None;
+        let mut inventory = false;
+        widgets::named_menu(ui, "Export", |ui| {
+            ui.set_min_width(180.0);
+            for f in log::Format::ALL {
+                if ui
+                    .add(
+                        egui::Button::new(format!("{}…", f.name()))
+                            .min_size(vec2(0.0, theme::TARGET_H)),
+                    )
+                    .on_hover_text(f.hint())
+                    .clicked()
+                {
+                    picked = Some(f);
+                    ui.close();
+                }
             }
-            Ok((parts, n)) => {
-                ui.weak(format!(
-                    "{parts} targets · {} addresses",
-                    subnet::group(*n as u128)
-                ))
-                .on_hover_text("Overlapping targets are swept once");
-            }
-            Err(_) if self.range.trim().is_empty() => {}
-            Err(e) => {
-                ui.add(
-                    egui::Label::new(RichText::new(format!("⚠ {e}")).color(widgets::warn()))
-                        .truncate(),
+            ui.separator();
+            if ui
+                .add_enabled(
+                    !running,
+                    egui::Button::new("Save inventory…").min_size(vec2(0.0, theme::TARGET_H)),
                 )
-                .on_hover_text(e.as_str());
+                .on_hover_text(
+                    "Save the live hosts as JSON for /mapnetwork: facts only, every name as \
+                     the table shows it",
+                )
+                .on_disabled_hover_text("Wait for the sweep to finish")
+                .clicked()
+            {
+                inventory = true;
+                ui.close();
             }
+        })
+        .response
+        .on_hover_text("Save as CSV, JSON, Markdown or HTML, or the inventory for /mapnetwork");
+        if let Some(f) = picked {
+            let (started, ended) = self.last_run.clone();
+            let entry = log::Entry {
+                tool: "Subnet Sweep",
+                started,
+                ended,
+                text: self.report(),
+                table: self.table(),
+            };
+            widgets::save_file(
+                format!("is-alive-sweep.{}", f.ext()),
+                f.name(),
+                vec![f.ext()],
+                f.export(&[&entry]),
+            );
+        }
+        if inventory {
+            widgets::save_file(
+                "is-alive-inventory.json".into(),
+                "JSON",
+                vec!["json"],
+                // The tech's own copy, as the table shows it.
+                self.inventory(info, Clients::Full),
+            );
         }
     }
 
@@ -1597,6 +1928,12 @@ impl SweepTool {
         self.probed = 254;
         self.run_started = None;
         self.browsed = true;
+        // The router at .1, so the table shows it marked as the gateway.
+        self.local = HostInfo {
+            gateway: Some(Ipv4Addr::new(192, 0, 2, 1)),
+            lan: Some((Ipv4Addr::new(192, 0, 2, 2), 24)),
+            ..Default::default()
+        };
         let host = |last: u8, name: Option<&str>, mac: Option<Mac>| Host {
             ip: Ipv4Addr::new(192, 0, 2, last),
             rtt: Some(0.4 + last as f64 / 100.0),
@@ -1643,6 +1980,8 @@ impl SweepTool {
         // Its page's title was a placeholder: the Server header stands in,
         // and its certificate names it.
         (printer.open, printer.checked) = (vec![80, 443, 9100], true);
+        // As the Options chip says: Smart, which checked the printer.
+        self.ran_ports = PortCheck::Smart;
         printer.web = Some("HP HTTP Server".into());
         printer.cert = Some(Box::new(tls::Cert {
             subject: "NPI0A1B2C".into(),
@@ -1883,6 +2222,18 @@ impl SweepTool {
     /// How many sweeps have started (each may be another network).
     pub fn runs(&self) -> u64 {
         self.runs
+    }
+
+    /// Mgmt ports is Off: no port checks on this network, so Full scan
+    /// leaves the gateway's ports alone too.
+    pub fn ports_off(&self) -> bool {
+        self.ports == PortCheck::Off
+    }
+
+    /// What the Ranges box holds, once it's been filled (the tab shown or a
+    /// sweep run); None before then, while it holds only the default.
+    pub fn ranges(&self) -> Option<&str> {
+        Some(self.range.trim()).filter(|r| self.detected && !r.is_empty())
     }
 
     fn start(&mut self, ctx: &egui::Context) {
@@ -2235,28 +2586,173 @@ impl SweepTool {
 /// its alternative names, who issued it and when it ends, with
 /// self-signed and expired as plain notes (usual on a management page,
 /// so never a finding).
-fn cert_rows(ui: &mut Ui, c: &tls::Cert) {
-    use crate::inspector as insp;
+/// A device's certificate as rows of its Web page section.
+fn cert_rows(rows: &mut Vec<Row>, c: &tls::Cert) {
+    let mut add = |k: &'static str, v: String, mono: bool| rows.push(Row { k, v, mono });
     if let Some(dn) = c.dn() {
-        insp::row(ui, "Certificate", &dn, false);
+        add("Certificate", dn, false);
     }
     if !c.names.is_empty() {
-        insp::row(ui, "Cert names", &c.names.join(", "), true);
+        add("Cert names", c.names.join(", "), true);
     }
     let issuer = if c.self_signed {
         "itself (self-signed)".to_string()
     } else {
         c.issuer.clone()
     };
-    insp::row(ui, "Cert issued by", &issuer, false);
+    add("Cert issued by", issuer, false);
     if let Some(t) = c.not_after {
         let mut until = t.format("%Y-%m-%d").to_string();
         if c.expired(chrono::Utc::now()) {
             until += " (expired)";
         }
-        insp::row(ui, "Cert valid until", &until, true);
+        add("Cert valid until", until, true);
     }
-    insp::note(ui, CERT_NOTE);
+}
+
+/// One detail in the inspector: its name, its value, monospace or not.
+struct Row {
+    k: &'static str,
+    v: String,
+    mono: bool,
+}
+
+/// A section of the inspector under its own heading, with one short note.
+#[derive(Default)]
+struct Part {
+    title: &'static str,
+    rows: Vec<Row>,
+    note: Option<String>,
+}
+
+/// What the inspector shows of a host, top to bottom (`SweepTool::card`).
+#[derive(Default)]
+struct Card {
+    kind: String,
+    title: String,
+    /// Under the title, when the title is its name.
+    address: Option<String>,
+    /// Shown first: a duplicate IP, a self-assigned address.
+    warnings: Vec<String>,
+    /// The other MACs it answered from (with a duplicate IP).
+    also: Vec<String>,
+    details: Vec<Row>,
+    details_note: Option<String>,
+    /// Its open ports as chips…
+    ports: Vec<String>,
+    /// …or why there are none to show.
+    ports_why: Option<String>,
+    ports_note: Option<&'static str>,
+    /// Web page, DNS-SD, UPnP, Imported.
+    parts: Vec<Part>,
+}
+
+impl Card {
+    /// Everything under the header and the buttons.
+    fn show(&self, ui: &mut Ui) {
+        use crate::inspector as insp;
+        for w in &self.warnings {
+            ui.add_space(4.0);
+            ui.scope(|ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                widgets::warning(ui, w);
+            });
+        }
+        for m in &self.also {
+            insp::row(ui, "Also from", m, true);
+        }
+        insp::section(ui, "Details");
+        for r in &self.details {
+            insp::row(ui, r.k, &r.v, r.mono);
+        }
+        if let Some(n) = &self.details_note {
+            insp::note(ui, n);
+        }
+        insp::section(ui, "Open ports");
+        match &self.ports_why {
+            Some(why) => insp::note(ui, why),
+            None => insp::chips(ui, &self.ports),
+        }
+        if let Some(n) = self.ports_note {
+            insp::note(ui, n);
+        }
+        for p in &self.parts {
+            insp::section(ui, p.title);
+            for r in &p.rows {
+                insp::row(ui, r.k, &r.v, r.mono);
+            }
+            if let Some(n) = &p.note {
+                insp::note(ui, n);
+            }
+        }
+    }
+
+    /// Copy all details: the same, as text (the notes left out).
+    fn text(&self) -> String {
+        let mut s = format!("{} ({})\n", self.title, self.kind);
+        if let Some(a) = &self.address {
+            s += &format!("{a}\n");
+        }
+        for w in &self.warnings {
+            s += &format!("⚠ {w}\n");
+        }
+        for m in &self.also {
+            s += &format!("Also from: {m}\n");
+        }
+        for r in &self.details {
+            s += &format!("{}: {}\n", r.k, r.v);
+        }
+        match &self.ports_why {
+            Some(why) => s += &format!("Open ports: {why}\n"),
+            None => s += &format!("Open ports: {}\n", self.ports.join(", ")),
+        }
+        for p in &self.parts {
+            for r in &p.rows {
+                let k = match (p.title, r.k) {
+                    ("Web page", "Title") => "Web page",
+                    ("UPnP", "Server") => "UPnP server",
+                    ("UPnP", "Types") => "UPnP types",
+                    (_, k) => k,
+                };
+                s += &format!("{k}: {}\n", r.v);
+            }
+        }
+        s
+    }
+}
+
+/// The Name cell: the host's name, then (faintly) what it is to this
+/// machine, cut with … as one.
+fn name_cell(
+    p: &egui::Painter,
+    r: Rect,
+    name: &str,
+    role: Option<&str>,
+    font: &FontId,
+    (text, weak): (egui::Color32, egui::Color32),
+) {
+    let mut job = egui::text::LayoutJob::default();
+    job.append(name, 0.0, egui::TextFormat::simple(font.clone(), text));
+    if let Some(role) = role {
+        let gap = if name.is_empty() { 0.0 } else { 8.0 };
+        job.append(role, gap, egui::TextFormat::simple(font.clone(), weak));
+    }
+    job.wrap = egui::text::TextWrapping {
+        max_width: r.width(),
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('…'),
+    };
+    let g = p.layout_job(job);
+    p.galley(pos2(r.min.x, r.center().y - g.size().y / 2.0), g, text);
+}
+
+/// "IP" stays "IP"; "name" becomes "Name".
+fn upper_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 const CERT_NOTE: &str = "From its HTTPS management page's handshake: the device's own claim, \
@@ -2375,12 +2871,12 @@ const MULTICAST_TIP: &str = "Answered only the multicast browse (DNS-SD or SSDP)
 ARP. Listed because it's inside the swept range and on this computer's own segment, the only one \
 multicast reaches.";
 
-const MULTICAST_NOTE: &str = "Found only by the multicast browse (DNS-SD or SSDP): it didn't \
-answer ping or ARP. Multicast stays on this computer's own segment, so only devices here can be \
-found this way.";
-
 const SSDP_NOTE: &str = "From SSDP (UPnP), the device's own claim. Its description URL is kept \
-in the Inventory as text and never opened. Multicast stays on this computer's own segment.";
+in the inventory as text and never opened.";
+
+/// Said once under what multicast found.
+const SEGMENT_NOTE: &str = "Multicast stays on this computer's own network segment: devices on \
+routed networks can't answer it.";
 
 /// UPnP search targets as a person reads them: the device types
 /// ("MediaRenderer", "InternetGatewayDevice", "dial"), not services.
@@ -2442,15 +2938,14 @@ fn multicast_new<'a>(
 
 /// Under DNS-SD results: where they could come from.
 const DNSSD_NOTE: &str = "From DNS-SD (Bonjour), the device's own claim. A computer or print \
-server that shares a printer shows that printer's model. Multicast stays on this computer's own \
-network segment: devices on routed networks can't answer it.";
+server that shares a printer shows that printer's model.";
 
-/// What a host's right-click menu can copy, in order, each only when the
-/// host has it: its address, name, MAC and vendor.
+/// What a host's menu can copy, in a Map card's order, each only when the
+/// host has it: its name, address, MAC and vendor.
 fn row_copies(h: &Host, vendor: &str) -> Vec<(&'static str, String)> {
     [
-        ("IP", Some(h.ip.to_string())),
         ("name", h.name.clone()),
+        ("IP", Some(h.ip.to_string())),
         ("MAC", h.mac.as_ref().map(mac::fmt)),
         ("vendor", Some(vendor.to_string())),
     ]
@@ -2642,7 +3137,7 @@ mod tests {
         [0x00, 0x11, 0x32, 0x00, 0x00, last]
     }
 
-    /// A row's right-click copies only what the host has, address first.
+    /// A host's menu copies only what the host has, in a Map card's order.
     #[test]
     fn a_rows_menu_copies_only_what_the_host_has() {
         let bare = host([192, 0, 2, 20], None);
@@ -2655,11 +3150,11 @@ mod tests {
             .into_iter()
             .map(|(w, _)| w)
             .collect();
-        assert_eq!(got, ["IP", "name", "MAC", "vendor"]);
+        assert_eq!(got, ["name", "IP", "MAC", "vendor"]);
         assert_eq!(row_copies(&full, "  ")[2].1, mac::fmt(&mac(7)));
     }
 
-    /// The Site Bundle's Clients setting reaches the inventory: a phone,
+    /// The Claude Handoff's Clients setting reaches the inventory: a phone,
     /// laptop or PC's name (often a person's) becomes the UniFi export's
     /// token for its MAC, or goes; the gateway, gear and NAS keep theirs.
     #[test]
@@ -2749,6 +3244,11 @@ mod tests {
         assert!(narrow.0.contains(&Col::Ports) && !narrow.0.contains(&Col::Ttl));
     }
 
+    thread_local! {
+        /// The live map has a card for every host (else for none).
+        static MAPPED: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    }
+
     /// One frame of the Sweep tab in a window `size` big: every text drawn,
     /// and what the inspector asked for.
     fn sweep_frame(
@@ -2773,9 +3273,14 @@ mod tests {
             ..Default::default()
         };
         let info = HostInfo::default();
+        let on_map: HashSet<Ipv4Addr> = if MAPPED.get() {
+            s.alive.iter().map(|h| h.ip).collect()
+        } else {
+            HashSet::new()
+        };
         let mut ask = None;
         let mut out = ctx.run_ui(input, |ui| {
-            egui::CentralPanel::default().show(ui, |ui| ask = s.ui(ui, &info));
+            egui::CentralPanel::default().show(ui, |ui| ask = s.ui(ui, &info, &on_map));
         });
         out.textures_delta.clear();
         let mut found = Vec::new();
@@ -2813,11 +3318,12 @@ mod tests {
     }
 
     /// On a laptop-sized window a click on a host opens it in the
-    /// inspector, whose buttons ask for the tests and the Map; another
-    /// click on the row closes it.
+    /// inspector, whose buttons ask for the tests and its ⋯ for the Map
+    /// (only when the map has it); another click on the row closes it.
     #[test]
     fn a_host_opens_in_the_inspector_with_its_tests() {
         for size in [vec2(1280.0, 720.0), vec2(1000.0, 700.0)] {
+            MAPPED.set(true);
             let ctx = egui::Context::default();
             let mut h = host([10, 0, 0, 7], Some(1.5));
             h.name = Some("printer-2f".into());
@@ -2828,23 +3334,59 @@ mod tests {
             let (t, _) = sweep_frame(&ctx, &mut s, size, vec![]);
             let (t, _) = click_at(&ctx, &mut s, size, at(&t, "printer-2f"));
             assert_eq!(s.picked, Some(Ipv4Addr::new(10, 0, 0, 7)), "{size:?}");
+            // Ports weren't checked: Web is offered on the chance.
             for label in [
                 "Ping",
-                "Ports",
-                "Trace",
+                "Port Check",
+                "Traceroute",
+                "SNMP",
                 "Web",
-                "On map",
+                "⋯",
                 "the device, over multicast DNS",
             ] {
                 at(&t, label);
             }
-            let (_, ask) = click_at(&ctx, &mut s, size, at(&t, "Ports"));
+            // Wake, Domain join and On map are in ⋯, not the buttons.
+            assert!(!t.iter().any(|(x, _)| x == "On map" || x == "Domain join"));
+            let (_, ask) = click_at(&ctx, &mut s, size, at(&t, "Port Check"));
             assert_eq!(ask, Some(crate::inspector::Ask::Ports("10.0.0.7".into())));
+            let (t, _) = click_at(&ctx, &mut s, size, at(&t, "⋯"));
+            for label in [
+                "Copy name",
+                "Copy IP",
+                "Copy MAC",
+                "Copy all details",
+                "Domain join",
+            ] {
+                at(&t, label);
+            }
             let (t, ask) = click_at(&ctx, &mut s, size, at(&t, "On map"));
             assert_eq!(
                 ask,
                 Some(crate::inspector::Ask::OnMap(Ipv4Addr::new(10, 0, 0, 7)))
             );
+            // Not on the live map: On map is there, greyed, and does nothing.
+            MAPPED.set(false);
+            let (t, _) = click_at(&ctx, &mut s, size, at(&t, "⋯"));
+            let (t, ask) = click_at(&ctx, &mut s, size, at(&t, "On map"));
+            assert_eq!(ask, None, "{size:?}");
+            MAPPED.set(true);
+            // Shut the menu if it's still open (Esc shuts a menu first).
+            let t = if t.iter().any(|(x, _)| x == "Copy all details") {
+                let esc = |pressed| egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                };
+                sweep_frame(&ctx, &mut s, size, vec![esc(true)]);
+                sweep_frame(&ctx, &mut s, size, vec![esc(false)]);
+                sweep_frame(&ctx, &mut s, size, vec![]).0
+            } else {
+                t
+            };
+            assert_eq!(s.picked, Some(Ipv4Addr::new(10, 0, 0, 7)), "{size:?}");
             // The row again: closed.
             // The row's name, not the inspector's heading: the leftmost.
             let row = t
@@ -2857,6 +3399,31 @@ mod tests {
             click_at(&ctx, &mut s, size, row);
             assert_eq!(s.picked, None, "{size:?}");
         }
+    }
+
+    /// The gateway and this machine are marked, faintly, by their name.
+    #[test]
+    fn the_gateway_and_this_machine_are_marked_in_the_table() {
+        let ctx = egui::Context::default();
+        let mut gw = host([10, 0, 0, 1], Some(0.4));
+        gw.name = Some("router.local".into());
+        let mut s = swept(vec![
+            gw,
+            host([10, 0, 0, 9], Some(0.2)),
+            host([10, 0, 0, 30], None),
+        ]);
+        s.detected = true;
+        s.local = HostInfo {
+            gateway: Some(Ipv4Addr::new(10, 0, 0, 1)),
+            lan: Some((Ipv4Addr::new(10, 0, 0, 9), 24)),
+            ..Default::default()
+        };
+        let size = vec2(1280.0, 720.0);
+        sweep_frame(&ctx, &mut s, size, vec![]);
+        let (t, _) = sweep_frame(&ctx, &mut s, size, vec![]);
+        assert!(t.iter().any(|(x, _)| x == "router.localgateway"), "{t:?}");
+        assert!(t.iter().any(|(x, _)| x == "this machine"));
+        assert_eq!(s.role(Ipv4Addr::new(10, 0, 0, 30)), None);
     }
 
     #[test]
@@ -3285,7 +3852,7 @@ mod tests {
         assert!(s.alive[0].also.is_empty());
         let r = s.report();
         assert!(
-            r.contains("1 address(es) answered from more than one MAC"),
+            r.contains("⚠ 1 address answered from more than one MAC"),
             "{r}"
         );
         assert!(r.contains("also from 00:11:32:00:00:09"), "{r}");
@@ -3322,7 +3889,7 @@ mod tests {
         let r = s.report();
         assert!(
             r.contains(&format!(
-                "⚠ 1 self-assigned address(es) (169.254.x.x): {}",
+                "⚠ 1 self-assigned address (169.254.x.x): {}",
                 crate::map::NO_DHCP
             )),
             "{r}"
@@ -3888,7 +4455,8 @@ mod tests {
             let (t, _) = sweep_frame(&ctx, &mut s, size, vec![]);
             for label in [
                 "Import scan…",
-                "· imported · 3 not alive",
+                "Imported: example-scan.xml",
+                "· 3 not alive",
                 "HOST · IMPORTED",
                 "Windows 11 Pro",
                 "FRONTDESK-PC",
@@ -3904,14 +4472,15 @@ mod tests {
                     .any(|(x, _)| x.contains("jdoe") || x.contains("Payroll"))
             );
             // A real scan's hundreds of dead and unknown rows still leave
-            // the buttons room.
+            // the buttons room, and Import scan… is in the run bar above.
             if let Some(im) = s.imported.as_mut() {
                 (im.dead, im.unknown) = (120, 377);
             }
             let (t, _) = sweep_frame(&ctx, &mut s, size, vec![]);
             let rect = |label: &str| t.iter().find(|(x, _)| x == label).unwrap().1;
-            let (said, button) = (rect("· imported · 497 not alive"), rect("Import scan…"));
+            let (said, button) = (rect("· 497 not alive"), rect("Copy"));
             assert!(said.max.x < button.min.x, "{size:?}: {said:?} {button:?}");
+            assert!(rect("Import scan…").max.y <= said.min.y, "{size:?}");
         }
     }
 

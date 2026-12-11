@@ -84,7 +84,7 @@ pub fn render(ui: &mut egui::Ui, line: &str) -> bool {
                 .corner_radius(crate::theme::R_CONTAINER),
         );
     } else {
-        ui.colored_label(ui.visuals().error_fg_color, "Photo could not be decoded");
+        ui.colored_label(ui.visuals().error_fg_color, "Photo couldn't be decoded");
     }
     true
 }

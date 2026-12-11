@@ -1,3 +1,5 @@
+**Domain Health** (mail and domain), in the nav's **DNS & mail** row: a domain's mail and DNS setup checked from outside, as a receiving mail server sees it.
+
 Enter a domain (`example.com`, `user@example.com` or a URL all work) and press Enter. The checks run in parallel against a public resolver queried directly (default `1.1.1.1`, any IP accepted) rather than the system one, so you see what the internet sees, not hosts-file or split-DNS answers. Where `1.1.1.1` doesn't answer a quick probe (a network that lets DNS out only through its own servers), the run asks this machine's own DNS server instead and says so above the checks and in the saved run, since that server may filter or rewrite answers. Each check reports PASS / WARN / FAIL / INFO with the reason and the raw records; checks with warnings or failures open automatically. **Stop** ends a run immediately, and results go to Copy, Save and the Results log like every other tab.
 
 | Check | Validates |
@@ -18,7 +20,7 @@ Enter a domain (`example.com`, `user@example.com` or a URL all work) and press E
 | **Autodiscover** | CNAME to `autodiscover.outlook.com` when mail is on Microsoft 365 |
 | **Domain expiry** | RDAP via the IANA bootstrap (fetched once per session): expiry date, registrar, hold / pending-delete status |
 
-DKIM keys can't be listed, only probed. If none of the common selectors match, take the `s=` value from a received message's `DKIM-Signature` header and add it in the **DKIM** field (Advanced's second row, beside **Resolver**).
+DKIM keys can't be listed, only probed. If none of the common selectors match, take the `s=` value from a received message's `DKIM-Signature` header and add it in **Options › DKIM** (beside **Resolver**).
 
 MTA-STS and RDAP use HTTPS with the OS certificate store (works behind TLS-inspecting firewalls) and honor `HTTPS_PROXY` / the Windows system proxy.
 

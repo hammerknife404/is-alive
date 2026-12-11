@@ -276,6 +276,7 @@ impl DomainJoin {
              password is sent. An Entra ID join doesn't show this way.",
         );
         widgets::error(ui, &self.others.err);
+        ui.separator();
         let rows = &self.others.rows;
         let text = others_text(rows);
         widgets::status_row(
@@ -298,7 +299,6 @@ impl DomainJoin {
                 });
             },
         );
-        ui.separator();
         if rows.is_empty() {
             if !running {
                 widgets::empty_state(
@@ -326,7 +326,7 @@ impl DomainJoin {
                         "Verdict",
                         "Port",
                     ] {
-                        ui.label(RichText::new(h).color(weak));
+                        ui.label(RichText::new(h).strong());
                     }
                     ui.end_row();
                     for r in rows {
@@ -380,7 +380,15 @@ impl DomainJoin {
             ui.add_enabled_ui(!running, |ui| {
                 if ui
                     .add(widgets::primary("▶ Check"))
-                    .on_hover_text("Ask again, and log the answer to Results")
+                    .on_hover_text(if cfg!(windows) {
+                        "Ask again, and log the answer to Results. Asks dsregcmd /status, as \
+                         you would at a prompt: Active Directory, Entra ID (Azure AD), hybrid, \
+                         or a workgroup. The domain also shows in the status bar."
+                    } else {
+                        "Ask again, and log the answer to Results. Asks realmd (realm list) \
+                         whether this computer is a member of a domain. The domain also shows \
+                         in the status bar."
+                    })
                     .clicked()
                 {
                     self.check(ui.ctx(), true);
@@ -389,7 +397,7 @@ impl DomainJoin {
             if running {
                 widgets::spinner(ui);
             }
-            ui.checkbox(&mut self.all, "Everything")
+            crate::widgets::tick(ui, true, egui::Checkbox::new(&mut self.all, "Everything"))
                 .on_hover_text(if cfg!(windows) {
                     "Every field dsregcmd printed, the signed-in account and diagnostics among \
                      them. Off: the fields that say how it's joined and whether that works \
@@ -398,16 +406,7 @@ impl DomainJoin {
                     "Every field realm list printed. Off: the ones that say how it's joined"
                 });
         });
-        widgets::toolbar_note(
-            ui,
-            if cfg!(windows) {
-                "Asks dsregcmd /status, as you would at a prompt: Active Directory, Entra ID \
-                 (Azure AD), hybrid, or a workgroup. The domain also shows in the status bar."
-            } else {
-                "Asks realmd (realm list) whether this computer is a member of a domain. The \
-                 domain also shows in the status bar."
-            },
-        );
+        ui.separator();
         // What Copy and Save… take: as printed with Everything on, else
         // what Results keeps.
         let text = self.last.as_ref().map_or_else(String::new, |j| {
@@ -436,7 +435,6 @@ impl DomainJoin {
                 });
             },
         );
-        ui.separator();
         let Some(j) = &self.last else {
             widgets::empty_hint(
                 ui,

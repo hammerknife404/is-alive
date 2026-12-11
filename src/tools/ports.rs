@@ -101,6 +101,9 @@ pub struct PortTool {
     /// table name.
     ran_host: String,
     ports: String,
+    /// The ports the last run checked: the box's, or Common for a run
+    /// started elsewhere (which leaves the box as the user typed it).
+    ran_ports: String,
     timeout_ms: u32,
     threads: usize,
     rate: u32,
@@ -127,6 +130,7 @@ impl Default for PortTool {
             host: String::new(),
             ran_host: String::new(),
             ports: PRESETS[0].1.into(),
+            ran_ports: String::new(),
             timeout_ms: 1500,
             threads: widgets::SPEEDS[widgets::DEFAULT_SPEED].1,
             rate: widgets::SPEEDS[widgets::DEFAULT_SPEED].2,
@@ -157,6 +161,7 @@ impl PortTool {
             .find(|(name, _)| name.contains("VPN"))
             .map_or(PRESETS[0].1, |p| p.1)
             .into();
+        self.ran_ports = self.ports.clone();
         self.target = Some(IpAddr::from([203, 0, 113, 10]));
         let tcp = |port, state, ms| Row {
             port,
@@ -215,6 +220,12 @@ impl PortTool {
         let running = self.poll();
 
         let mut enter = false;
+        // Enter in Ports: the run button is drawn before the box.
+        let mut ports_enter = false;
+        // Ports and Presets ▾ on the Host row, after ▶ Start, where the
+        // window has room for a useful box (one row, inside the height
+        // budget); on a row of their own under Host where it hasn't.
+        let mut one_row = false;
         ui.horizontal(|ui| {
             enter |= widgets::field(
                 ui,
@@ -229,26 +240,16 @@ impl PortTool {
                 Action::Stop => self.job.as_ref().map_or((), Job::stop),
                 Action::None => {}
             }
+            one_row = ui.available_width() >= PORTS_ROW_MIN;
+            if one_row {
+                ui.separator();
+                ports_enter = self.ports_box(ui);
+            }
         });
-        ui.horizontal(|ui| {
-            enter = widgets::field(
-                ui,
-                "Ports",
-                Field::Ports,
-                &mut self.ports,
-                ui.available_width() - widgets::LEAD_W - 90.0,
-                "22,80,443,8000-8100, U:500 for UDP",
-            );
-            ui.menu_button("Presets ▾", |ui| {
-                for (name, spec) in PRESETS {
-                    if ui.button(*name).on_hover_text(*spec).clicked() {
-                        self.ports = spec.to_string();
-                        ui.close();
-                    }
-                }
-            });
-        });
-        if enter && !running {
+        if !one_row {
+            ui.horizontal(|ui| ports_enter = self.ports_box(ui));
+        }
+        if ports_enter && !running {
             self.start(ui.ctx());
         }
         let mut summary = vec![
@@ -258,9 +259,16 @@ impl PortTool {
         if self.show_closed {
             summary.push("closed shown".into());
         }
-        if self.certs {
-            summary.push("certificates".into());
-        }
+        // Said either way: a chip that only shows when on leaves "off"
+        // to be noticed missing.
+        summary.push(
+            if self.certs {
+                "certificates"
+            } else {
+                "no certificates"
+            }
+            .into(),
+        );
         if self.prefer_v6 {
             summary.push("IPv6 first".into());
         }
@@ -268,9 +276,22 @@ impl PortTool {
             ui.horizontal_wrapped(|ui| {
                 widgets::num(ui, "Timeout", &mut self.timeout_ms, 100..=30_000, " ms");
                 widgets::speed(ui, "port_speed", &mut self.threads, &mut self.rate);
-                ui.checkbox(&mut self.show_closed, "Show closed/filtered");
-                ui.checkbox(&mut self.prefer_v6, "Prefer IPv6");
-                ui.checkbox(&mut self.certs, "Certificates").on_hover_text(
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.show_closed, "Show closed/filtered"),
+                );
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.prefer_v6, "Prefer IPv6"),
+                );
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.certs, "Certificates"),
+                )
+                .on_hover_text(
                     "Read the TLS certificate on each open port that speaks TLS (HTTPS, SSL-VPN, \
                      LDAPS...): who it's for, who issued it, when it expires, and whether this \
                      computer trusts it",
@@ -296,7 +317,19 @@ impl PortTool {
                         ui.visuals().text_color()
                     };
                     ui.label(RichText::new(format!("{open} open")).color(c).strong());
-                    ui.label(format!("· {} / {} scanned", self.results.len(), self.total));
+                    ui.label(format!("· {} / {} checked", self.results.len(), self.total));
+                    // A run started elsewhere checks Common and leaves the
+                    // box as typed: say so rather than let the box mislead.
+                    if self.ran_ports.trim() != self.ports.trim() {
+                        let name = PRESETS
+                            .iter()
+                            .find(|(_, spec)| *spec == self.ran_ports.trim())
+                            .map_or_else(|| widgets::short(&self.ran_ports, 24), |p| p.0.into());
+                        ui.weak(format!("· {name} ports")).on_hover_text(format!(
+                            "These results are for {}, not the ports in the box",
+                            self.ran_ports
+                        ));
+                    }
                 }
             },
             |ui| {
@@ -336,19 +369,30 @@ impl PortTool {
             .filter(|r| r.shown(self.show_closed))
             .collect();
         if rows.is_empty() && !running {
-            widgets::empty_hint(
-                ui,
-                "No open ports. Tick \"Show closed/filtered\" to see every result.",
-            );
+            ui.add_space(12.0);
+            ui.vertical_centered(|ui| {
+                ui.weak("No open ports. Closed and filtered ones are hidden.");
+                if ui
+                    .button("Show closed/filtered")
+                    .on_hover_text("List every port checked (also in Options)")
+                    .clicked()
+                {
+                    self.show_closed = true;
+                }
+            });
             return;
         }
-        let cols = [80.0, 80.0, 120.0, 80.0];
         let any_udp = rows.iter().any(|r| r.proto == Proto::Udp);
         let any_tls = !self.tls.is_empty();
         ui.horizontal(|ui| {
-            for (h, w) in ["Port", "State", "Service", "Time"].iter().zip(cols) {
-                ui.add_sized([w, 18.0], egui::Label::new(RichText::new(*h).strong()));
+            for ((h, w), right) in ["Port", "State", "Service", "Time"]
+                .iter()
+                .zip(COLS)
+                .zip(RIGHT)
+            {
+                cell(ui, w, 18.0, right, RichText::new(*h).strong());
             }
+            ui.add_space(COL_GAP);
             if any_udp {
                 ui.label(RichText::new("Details").strong());
             } else if any_tls {
@@ -382,17 +426,17 @@ impl PortTool {
                             .rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
                     }
                     ui.horizontal(|ui| {
-                        let cell = |ui: &mut Ui, w: f32, t: RichText| {
-                            ui.add_sized([w, crate::theme::TARGET_H], egui::Label::new(t));
-                        };
-                        cell(
-                            ui,
-                            cols[0],
+                        let h = crate::theme::TARGET_H;
+                        let texts = [
                             RichText::new(label(row.port, row.proto)).monospace(),
-                        );
-                        cell(ui, cols[1], RichText::new(txt).color(c));
-                        cell(ui, cols[2], RichText::new(service_name(row.port)));
-                        cell(ui, cols[3], RichText::new(time));
+                            RichText::new(txt).color(c),
+                            RichText::new(service_name(row.port)),
+                            RichText::new(time),
+                        ];
+                        for ((t, w), right) in texts.into_iter().zip(COLS).zip(RIGHT) {
+                            cell(ui, w, h, right, t);
+                        }
+                        ui.add_space(COL_GAP);
                         match row.proto {
                             Proto::Tcp => {
                                 if let Some(r) = self.tls.get(&row.port) {
@@ -410,6 +454,31 @@ impl PortTool {
         }
     }
 
+    /// Ports and Presets ▾, filling the rest of their row; true on Enter.
+    fn ports_box(&mut self, ui: &mut Ui) -> bool {
+        // What Presets ▾ takes, so the box ends where the menu starts.
+        let menu_w = 96.0;
+        let at_start = (ui.cursor().min.x - ui.max_rect().min.x).abs() < 0.5;
+        let label_w = if at_start { widgets::LEAD_W } else { 48.0 };
+        let enter = widgets::field(
+            ui,
+            "Ports",
+            Field::Ports,
+            &mut self.ports,
+            (ui.available_width() - label_w - menu_w).max(120.0),
+            "22,80,443,8000-8100, U:500 for UDP",
+        );
+        widgets::named_menu(ui, "Presets", |ui| {
+            for (name, spec) in PRESETS {
+                if ui.button(*name).on_hover_text(*spec).clicked() {
+                    self.ports = spec.to_string();
+                    ui.close();
+                }
+            }
+        });
+        enter
+    }
+
     /// The certificate window, for the port picked in the table.
     fn cert_window(&mut self, ctx: &egui::Context) {
         let Some(port) = self.cert_view else { return };
@@ -421,15 +490,14 @@ impl PortTool {
         let (level, _) = info.verdict(now);
         let rows = info.details(now);
         let mut open = true;
-        egui::Window::new(format!("Certificate · {}:{port}", info.name))
-            .id(egui::Id::new("ports_cert"))
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(480.0)
-            // Over the middle of the window, clear of the row clicked.
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(ctx.content_rect().center())
-            .show(ctx, |ui| {
+        // Over the middle of the window, clear of the row clicked.
+        widgets::window(
+            ctx,
+            "ports_cert",
+            format!("Certificate · {}:{port}", info.name),
+            &mut open,
+            |w| w.default_width(480.0),
+            |ui| {
                 egui::Grid::new("ports_cert_grid")
                     .num_columns(2)
                     .spacing([10.0, 4.0])
@@ -451,7 +519,8 @@ impl PortTool {
                     widgets::copy(ui.ctx(), cert_text(info, port, now));
                     widgets::toast("Certificate details copied", true);
                 }
-            });
+            },
+        );
         if !open {
             self.cert_view = None;
         }
@@ -553,11 +622,12 @@ impl PortTool {
         })
     }
 
-    /// Start a run with the given target (used by the full scan).
+    /// Check `host`'s Common ports, started from elsewhere (Full scan, a
+    /// Sweep or Map card, Results). The Ports box keeps what the user
+    /// typed; the status row says the run checked Common.
     pub fn run(&mut self, ctx: &egui::Context, host: &str) {
         self.host = host.into();
-        self.ports = PRESETS[0].1.into();
-        self.start(ctx);
+        self.start_with(ctx, PRESETS[0].1.into());
     }
 
     pub fn is_running(&self) -> bool {
@@ -570,18 +640,24 @@ impl PortTool {
     }
 
     fn start(&mut self, ctx: &egui::Context) {
+        self.start_with(ctx, self.ports.clone());
+    }
+
+    /// Check the ports `spec` names on the Host box's host.
+    fn start_with(&mut self, ctx: &egui::Context, mut spec: String) {
         // What won't read leaves the last run's results as they were.
         let host = match crate::input::host(&self.host) {
             Ok(t) => {
                 // A port typed with the host (nas:5001, a link) is the one checked.
                 if let Some(p) = t.port {
                     self.ports = p.to_string();
+                    spec = self.ports.clone();
                 }
                 t.host
             }
             Err(e) => return self.err = Some(e),
         };
-        let ports = match parse_spec(&self.ports) {
+        let ports = match parse_spec(&spec) {
             Ok(p) => p,
             Err(e) => return self.err = Some(e),
         };
@@ -592,6 +668,7 @@ impl PortTool {
         self.cert_view = None;
         self.total = 0;
         self.ran_host = self.host.trim().to_string();
+        self.ran_ports = spec;
         let timeout = Duration::from_millis(self.timeout_ms as u64);
         let (threads, rate, v6, certs) = (self.threads, self.rate, self.prefer_v6, self.certs);
 
@@ -600,7 +677,7 @@ impl PortTool {
         self.job = Some(Job::spawn(ctx, move |tx| {
             let ip = match net::resolve(&host, v6) {
                 Ok(ip) => ip,
-                Err(e) => return tx.send(Ev::Error(format!("could not resolve {host}: {e}"))),
+                Err(e) => return tx.send(Ev::Error(format!("couldn't resolve {host}: {e}"))),
             };
             tx.send(Ev::Resolved(ip, ports.len()));
             // The name as typed is what the certificate must be valid for.
@@ -637,6 +714,30 @@ impl PortTool {
             });
         }));
     }
+}
+
+/// The room left on the Host row, after ▶ Start, that Ports and Presets ▾
+/// need to sit on it: the label, a box worth typing in, the menu.
+const PORTS_ROW_MIN: f32 = 380.0;
+
+/// The table's fixed columns (Port, State, Service, Time), which of them
+/// are numbers (right-aligned, the rest left), and the gap before the
+/// Details or Certificate column.
+const COLS: [f32; 4] = [84.0, 80.0, 120.0, 72.0];
+const RIGHT: [bool; 4] = [true, false, false, true];
+const COL_GAP: f32 = 12.0;
+
+/// One cell of the table, `w` wide: text left-aligned, a number right.
+fn cell(ui: &mut Ui, w: f32, h: f32, right: bool, t: RichText) {
+    let layout = if right {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
+    ui.allocate_ui_with_layout(egui::vec2(w, h), layout, |ui| {
+        ui.set_min_size(egui::vec2(w, h));
+        ui.add(egui::Label::new(t).truncate());
+    });
 }
 
 fn level_colour(l: Level) -> egui::Color32 {
@@ -761,5 +862,23 @@ mod tests {
         assert_eq!(t.results.len(), 1);
         assert!(t.report().starts_with("Port scan of nas.local"));
         assert_eq!(t.table().unwrap().rows[0][0], "nas.local");
+    }
+
+    /// A run started elsewhere checks Common and leaves the box as typed;
+    /// what ran is kept to say so. The tab's own run checks the box.
+    #[test]
+    fn a_run_from_elsewhere_keeps_the_ports_typed() {
+        let ctx = egui::Context::default();
+        let mut t = PortTool {
+            ports: "8006".into(),
+            ..Default::default()
+        };
+        t.run(&ctx, "127.0.0.1");
+        assert_eq!(t.ports, "8006");
+        assert_eq!(t.ran_ports, PRESETS[0].1);
+        t.job = None;
+        t.start(&ctx);
+        assert_eq!(t.ran_ports, "8006");
+        t.job = None;
     }
 }

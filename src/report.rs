@@ -665,8 +665,8 @@ fn runs(body: &mut String, runs: &[Run]) {
     );
     for r in runs {
         let head = match &r.target {
-            Some(t) => format!("{} · {t}", r.tool),
-            None => r.tool.clone(),
+            Some(t) => format!("{} · {t}", crate::log::shown_name(&r.tool)),
+            None => crate::log::shown_name(&r.tool).to_string(),
         };
         let _ = writeln!(
             body,

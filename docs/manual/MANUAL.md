@@ -8,7 +8,7 @@ describes. See "Updating this manual" at the end.
 
 A field guide to **is-alive**, the portable network tester for site visits: what every tab does, what every control means, worked examples with real numbers, and what to do when something doesn't look right.
 
-This manual describes **is-alive 0.43.0**, and is built into the app: **Help** at the bottom right, then **Manual**, or **F1** for the chapter about the tab you're on. It works with no network. The [wiki](https://github.com/hammerknife404/is-alive/wiki) has a shorter page per tab, and the [follow-along guide](../../FOLLOW-ALONG.md) is a 20-minute walk-through for people new to networking.
+This manual describes **is-alive 0.44.0**, and is built into the app: **Help** at the bottom right, then **Manual**, or **F1** for the chapter about the tab you're on. It works with no network. The [wiki](https://github.com/hammerknife404/is-alive/wiki) has a shorter page per tab, and the [follow-along guide](../../FOLLOW-ALONG.md) is a 20-minute walk-through for people new to networking.
 
 ## Contents
 
@@ -20,7 +20,7 @@ This manual describes **is-alive 0.43.0**, and is built into the app: **Help** a
 6. [Traceroute](#6-traceroute)
 7. [Subnet Sweep](#7-subnet-sweep)
 8. [DNS Lookup](#8-dns-lookup)
-9. [Advanced (mail and domain health)](#9-advanced-mail-and-domain-health)
+9. [Domain Health (mail and domain)](#9-domain-health-mail-and-domain)
 10. [Config Export](#10-config-export)
 11. [Map](#11-map)
 12. [Notes](#12-notes)
@@ -117,7 +117,7 @@ Five parts, the same on every tab:
 | Where | What's there |
 |---|---|
 | **Top**: the title bar | The site you're working on (**● Scratch ▾** until you make one; a long name is cut with …, whole on hover), then the tools of the nav row you're in, to switch between them |
-| **Left**: the nav | **VISIT** (Full scan, Claude Handoff, Report) at the top, then **TOOLS**: six rows of tools, a dot on a row with one running (on a short window they scroll, and a fade at the bottom says there are more); **Settings** and **Help** at the foot. **Tab** moves through the rows, ringed as it goes |
+| **Left**: the nav | **VISIT** (Full scan, Claude Handoff, Site report) at the top, then **TOOLS**: six rows of tools, a dot on a row with one running (on a short window both scroll, and a **▴** above them or a **▾** under them says there are more that way); **Settings** and **Help** at the foot. **Tab** moves through the rows, ringed as it goes |
 | **Middle** | The tab you're on: its run bar, **Options**, the status row and the results |
 | **Right**: the inspector | What you picked on a tab with things to pick: a device in Sweep, a card on the Map |
 | **Bottom**: the status bar | This computer's LAN address, gateway, the switch port it's plugged into (**Which port?** until it's known), the domain it's joined to and its public (WAN) address, **Refresh**; what's running and the version on the right, with **Update: v…** beside it when a newer release is out |
@@ -126,47 +126,47 @@ The first time it opens, is-alive takes 1120 × 720, or the whole screen on a sm
 
 ### The title bar (top)
 
-- **The site** at the top left (**● Scratch ▾** until you make one): the client site you're working on. Its menu switches sites, makes and renames them, and opens **Claude Handoff…**, which gathers the visit for Claude. See [Sites](#sites) below and [Claude Handoff](#19-claude-handoff).
-- **The open row's tools** to its right, starting in line with the tab's content (just right of the nav), so they sit over the run bar they switch; with the nav folded to a rail, just after the site. A nav row with more than one tool (Connectivity holds Ping, Ports, Traceroute and Speed) shows them here side by side, the one on screen lit: one click from Ping to Ports. Each has its icon and name, or only its icon in a window under 1100 points wide; hover one for its name and what it does. A row with one tool (Map) shows nothing here.
+- **The site** at the top left (**● Scratch ▾** until you make one): the client site you're working on. Its menu switches sites, makes and renames them, and opens **Claude Handoff…**, which gathers the visit for Claude, and **Site report…**, which puts it on one web page. See [Sites](#sites) below, [Claude Handoff](#19-claude-handoff) and [Site report](#site-report).
+- **The open row's tools** to its right, starting in line with the tab's content (just right of the nav), so they sit over the run bar they switch; with the nav folded to a rail, just after the site. A nav row with more than one tool (Connectivity holds Ping, Port Check, Traceroute and Speed Test) shows them here side by side, the one on screen lit: one click from Ping to Port Check. Each has its icon and name, or only its icon in a window under 1100 points wide; hover one for its name, what it does and its **Ctrl** shortcut. A row with one tool (Map) shows nothing here.
 
 ### The nav (left)
 
-- **VISIT**, at the top: the three things a visit ends with.
+- **VISIT**, at the top: the visit as a whole.
   - **Full scan** runs a quick health check of this network ([below](#full-scan)). Faint while a tool is running.
   - **Claude Handoff** gathers the visit for Claude, step by step ([Claude Handoff](#19-claude-handoff)).
-  - **Report** puts the visit on one web page ([Site report](#site-report)).
+  - **Site report** puts the visit on one web page ([Site report](#site-report)).
 - **TOOLS** under it: thirteen tools in six rows. Click a row for its tools; it opens on the one you used last in it, and its tools switch in the title bar.
 
   | Row | Its tools |
   |---|---|
-  | **Connectivity** | Ping, Ports (Port Check), Traceroute, Speed (Speed Test) |
-  | **Discover** | Sweep (Subnet Sweep), Configs (Config Export) |
-  | **DNS & mail** | Lookup (DNS Lookup, with WHOIS), Domains (Advanced: mail and domain health) |
+  | **Connectivity** | Ping, Port Check, Traceroute, Speed Test |
+  | **Discover** | Subnet Sweep, Config Export |
+  | **DNS & mail** | DNS Lookup (with WHOIS), Domain Health (mail and domain) |
   | **Map** | Map |
   | **Notes & results** | Notes, Results |
   | **Utilities** | Subnet Calc, Domain join |
 
-  The tools' labels are short; this manual uses their full names, as in brackets above. Hover a row for what it holds and each tool's shortcut (**Ctrl+1** … **Ctrl+9** for the first nine, **Ctrl+0** for Results), which goes straight to that tool.
-- **Open or folded.** The nav is open, with each row's icon and name, in any window 1100 points wide or more, on every tab. In a narrower window it folds to a rail of icons, a line in place of the **VISIT** and **TOOLS** headings. Hover an icon for its name. **Fold** / **Open** at the foot of the nav keeps it the way you set it; set it back the way the window would have it and it follows the window's width again. In a very short window the tool rows scroll.
+  The app names each tool as this manual does. Hover a row for what it holds and each tool's shortcut (**Ctrl+1** … **Ctrl+9** for the first nine, **Ctrl+0** for Results), which goes straight to that tool.
+- **Open or folded.** The nav is open, with each row's icon and name, in any window 1100 points wide or more, on every tab. In a narrower window it folds to a rail of icons, a line in place of the **VISIT** and **TOOLS** headings. Hover an icon for its name. **Fold** / **Open** at the foot of the nav keeps it the way you set it; set it back the way the window would have it and it follows the window's width again. In a very short window the rows under **VISIT** and **TOOLS** scroll (with the mouse wheel or two fingers), and the one you're on is brought into view when you change tools.
 - **Each tool's icon has a colour of its own**, in every theme: thirteen tools, thirteen colours, as light and as strong as that theme's Map colours, so a tool is quick to spot in the rail and is the same colour wherever you learnt it. Settings, Help and Fold are in the text's colour.
 - **A pulsing dot** on a row means one of its tools is running. Runs keep going when you switch tabs, so you can start a sweep, look at the map, and come back.
 - **Settings** at the foot of the nav: theme, network options and where the app keeps its files. See [Settings and themes](#17-settings-and-themes).
 - **Help** below it opens the Help menu. First what's built into the app, so it works with no network: **This tab** (the manual's chapter about the tab you're on; **F1** does the same), the whole **Manual**, **Troubleshooting**, and **Keyboard and mouse**. Then, online in your browser: the **Wiki**, the **Follow-along guide**, **Release notes**, **Report a problem** (a new GitHub issue with the version and system filled in; nothing is sent until you submit it there) and **Source on GitHub**.
 - **The manual** opens in a window of its own: the chapters down the left, **Find** above them to list only the chapters that mention a word. Keep it beside is-alive or on another screen while you work; close it like any window.
   - **The app keeps the keyboard.** The manual opens beside it without taking focus, and the two work independently: click either to use it. **F1** with the manual open turns it to the tab's chapter and flashes it in the taskbar rather than pulling it in front of your work.
-  - **Back in is-alive** (top right, beside the chapter's title) puts it in a window over the app instead, closed with **×**; **Pop out** there moves it back out. It opens the same way next time.
+  - **Back in is-alive** (top right, beside the chapter's title) puts it in a window over the app instead, closed with **×** or Esc; **Pop out** there moves it back out. It opens the same way next time.
   - **Links** in it work: one to another chapter or heading (*see [Sites](#sites)*) opens it there, and a web link opens in your browser.
 
 ### Sites
 
-A site keeps one visit together: its **notes**, its **saved maps** and the **notes on its cards**, its **Results**, and the **configs** it had open. Configs are remembered by where they are on disk, never copied: a backup holds passwords. **Configs**, **Map**, **Notes**, **Results** and the **Claude Handoff** all work on the site that's open, and its name is in the window's title.
+A site keeps one visit together: its **notes**, its **saved maps** and the **notes on its cards**, its **Results**, and the **configs** it had open. Configs are remembered by where they are on disk, never copied: a backup holds passwords. **Config Export**, **Map**, **Notes**, **Results** and the **Claude Handoff** all work on the site that's open, and its name is in the window's title.
 
-- **New site…**: name it after the client and building. **Start with** *an empty site*, or *what's open now* to take the notes, configs, map and Results you already have along.
-- **Switching** (click a site in the list): the open site keeps its notes, saved maps, card notes, Results and the list of its configs. Then everything else is cleared from memory: the configs and the passwords and keys taken from them (so Notes stops hiding one site's secrets in another's notes), the sweep and the live map, Results, Domain join's **Other computers** (the box and its answers), and the Claude Handoff's details. The other site opens as it was left, its Results with it, its configs read again from where they are. A switch waits while a tool runs (Domain join included), so no run's results land in the other site. A config that isn't there (a USB stick not plugged in) is named, and stays on the site's list until **Clear map**; so does one that's there but couldn't be read, to be tried again next time. Stop running tools before switching, and let Config Export finish reading and a Claude Handoff finish saving (the dialog says which); a saved map with changes not saved is named so you can **Update** it first. With **Autosave** off and the notes changed, it asks first: **Save notes and switch**, or **Switch, don't save**.
+- **New site…**: name it after the client and building. **Start with** *an empty site*, or *what's open now* to take the notes, configs, map and Results you already have along. In Scratch with notes, Results, a sweep or configs already there (the visit began before the site was made), *what's open now* is picked to start with; otherwise *an empty site*.
+- **Switching** (click a site in the list): the open site keeps its notes, saved maps, card notes, Results and the list of its configs. Then everything else is cleared from memory: the configs and the passwords and keys taken from them (so Notes stops hiding one site's secrets in another's notes), the sweep and the live map, Results, Domain join's **Other computers** (the box and its answers), and the Claude Handoff's details. The other site opens as it was left, its Results with it, its configs read again from where they are. A switch waits while a tool runs (Domain join included), so no run's results land in the other site: the dialog names what's running and offers **Stop them and switch**, which stops them as their **■ Stop** would (what each found so far goes to this site's Results) and switches once they've ended. A config that isn't there (a USB stick not plugged in) is named, and stays on the site's list until **Clear map**; so does one that's there but couldn't be read, to be tried again next time. Let Config Export finish reading and a Claude Handoff finish saving (the dialog says which); a saved map with changes not saved is named so you can **Update** it first. With **Autosave** off and the notes changed, it asks first: **Save notes and switch**, or **Switch, don't save**.
 - **What doesn't change with the site:** how you look at things. The Map keeps its layout, **Clients** level, **Links** view, **Trace to WAN**, the roles you faded out, Layers and the legend; Notes keeps **Edit / Split / Preview**, the outline and the highlight; Config Export keeps **Client names**, so a site's UniFi backup is read again with the clients the Map shows. Settings, the nav and the tools' options don't change either.
 - **Scratch** is no site: the notes and saved maps kept outside any site, as before sites existed. It doesn't remember configs.
 - **Rename this site…** changes its name; **Delete a site…** deletes another site's notes, saved maps and card notes (its configs stay where they are).
-- is-alive opens the site that was open when it closed.
+- is-alive opens the site that was open when it closed. **Closing while something runs** asks first: **Stop and keep in Results** (each run stops as its **■ Stop** would and is kept with the site, then is-alive closes), **Close anyway** (the runs under way are lost) or **Cancel**.
 - **One copy at a time.** Starting is-alive while it's already open (say, with **Open with** on a backup) shows *is-alive is already open* and goes no further: two copies would write over each other's notes, Results and maps. A portable `is-alive-data` folder is its own: a copy using one doesn't stop a copy using the profile.
 
 **Results** stay with their site: every run is saved in the site's folder as it finishes, so the last visit's Full scan is there when you come back, and its [Site report](#site-report) can include it. **Keep with site** on the Results tab turns that off. Scratch keeps its Results for a day (**Keep for a day**, the same setting): a crash, a flat battery or closing by mistake doesn't lose the visit, but runs older than 24 hours are gone the next time is-alive starts, whichever site it opens, so one client's runs don't follow you to the next.
@@ -175,13 +175,13 @@ A site keeps one visit together: its **notes**, its **saved maps** and the **not
 
 All the testing tabs work the same way:
 
-1. **The run bar:** the main field first (Host, Range, Domain…), **▶ Start** right after it, and what decides the run (Ping's ICMP or TCP, Port Check's ports, Lookup's type and resolver).
+1. **The run bar:** the main field first (Host, Ranges, Domain…), **▶ Start** right after it, and what decides the run (Ping's ICMP or TCP, Port Check's ports, DNS Lookup's type and resolver).
 2. **Options** under it: the rest of the settings, folded. Their values show as small chips (*Normal*, *timeout 750 ms*, *names*), so you can see how the next run will go; click **Options** (the word or its arrow) to change them. The tab remembers it open or folded while the app runs.
-3. **The status row** under it: what the run found on the left (counts, loss, time taken), **Copy** and **Save…** on the right. **Copy** puts the result on the clipboard for a ticket or email; **Save…** writes it to a text file.
+3. **The status row** under it: what the run found on the left (counts, loss, time taken), **Copy** and **Save…** on the right (Subnet Sweep adds **Export ▾** for its table). **Copy** puts the result on the clipboard for a ticket or email; **Save…** writes it to a text file.
 4. **The results** below. Before the first run, a short explanation says what to do.
 5. **The inspector** on the right, where a tab has things to pick (a device in [Subnet Sweep](#7-subnet-sweep), a card on the [Map](#selecting-cards)): the picked item's details and what you can do with it. On a small window it floats over the results instead of squeezing them, and **Esc** closes it.
 
-**Enter** in the main field starts a run, and **Esc** stops it (so does **■ Stop**, which replaces Start while a run is going). One press of Esc does one thing: if you were typing in a box, it only leaves the box; if a menu is open, it only closes the menu; if the inspector floats over the results, it only closes the inspector. Only an Esc with none of those stops the run. A target that won't read (a typo in the range or host) says what's wrong and leaves the last run's results as they were, and a run's report and its row in Results name what it ran on, even if you've typed the next target in the box since. A small spinner turns while it works. It holds still while the window is behind another one, so a ping left running for hours doesn't keep redrawing the window. Copies and saves confirm themselves with a short message at the bottom of the window.
+**Enter** in the main field starts a run, and **Esc** stops it (so does **■ Stop**, which replaces Start while a run is going). One press of Esc does one thing: if you were typing in a box, it only leaves the box; if a menu is open, it only closes the menu; if a window is open over the app (the Claude Handoff, the Site report, the manual, a certificate), it only closes the window (the top one, if there are two); if the inspector floats over the results, it only closes the inspector. Only an Esc with none of those stops the run. A target that won't read (a typo in the range or host) says what's wrong and leaves the last run's results as they were, and a run's report and its row in Results name what it ran on, even if you've typed the next target in the box since. A small spinner turns while it works. It holds still while the window is behind another one, so a ping left running for hours doesn't keep redrawing the window. Copies and saves confirm themselves with a short message at the bottom of the window; one that says something went wrong stays about seven seconds, says why, and holds while the pointer is on it.
 
 Every text box has a right-click menu with **Cut**, **Copy**, **Paste** and **Select all** (see [Copying and pasting](#copying-and-pasting)).
 
@@ -208,9 +208,9 @@ Anything you can read in the app you can copy: select it with the mouse and pres
 | A hidden box (SNMP's **Community**) | **Paste** and **Select all** only: what's typed in it never leaves by copy, by the menu or by Ctrl+C |
 | A value in the inspector (an address, MAC, name, vendor, serial, version, a finding or detail line), a card's name at the top, a port chip, a Map run's line | **Copy**: the whole value. With part of it selected, **Copy selected text** too |
 | Other text you've selected (a heading, a hint) | **Copy selected text** |
-| A run's output in **Results**, or the Notes preview | **Copy all**, and **Copy selected text** when you right-click what you selected. The preview's **Copy all** copies the notes as Markdown, redacted, as **⋯ › Copy** does, with each photo as its *Photo N* marker rather than the picture |
+| A run's output in **Results**, or the Notes preview | **Copy all**, and **Copy selected text** when you right-click what you selected. The preview's **Copy all** copies the notes as Markdown, redacted, as **File ▾ › Copy** does, with each photo as its *Photo N* marker rather than the picture |
 | A cell in a Results table | **Copy** (the whole cell, even when it's cut short with …) and **Copy row** (its cells separated by tabs, so they paste into a spreadsheet's columns) |
-| A row in Subnet Sweep | **Copy IP**, **Copy name**, **Copy MAC**, **Copy vendor** (each only when the host has one, the value on the right), then **Wake** |
+| A row in Subnet Sweep (or **⋯** in its inspector) | **Copy name**, **Copy IP**, **Copy MAC**, **Copy vendor** (each only when the host has one, the value on the right), **Copy all details**, then **Wake**, **Domain join** and **On map** (see [A device's details](#a-devices-details)) |
 | A card on the Map | **Copy name**, **Copy IP**, **Copy MAC**, **Copy all details** (see [The right-click menu](#the-right-click-menu)) |
 | **LAN**, **Gateway** or **WAN** in the status bar | **Copy**: the address alone, without the word in front |
 | **Port** in the status bar, once heard | **Copy**: the port's name (*Gi1/0/12*) |
@@ -227,16 +227,18 @@ Anything you can read in the app you can copy: select it with the mouse and pres
 - **Domain** is how this computer is joined: the Active Directory domain (`corp.example.com`), **Entra · tenant** for a computer joined only to Entra ID, **none** for a workgroup computer. Hover it for the details, click it for the [Domain join](#15-domain-join) tab.
 - **WAN** is the public address the internet sees for this network. It's looked up when the app opens (one DNS query to OpenDNS), on **Refresh**, and by a **Full scan**. If you turned that off in Settings it says *not looked up*.
 - **Refresh** reads the LAN, gateway and domain again and looks up the WAN address, for when you've plugged into a different network.
-- **What's running** on the right (*Ping, Sweep running*), so a run on another tab isn't forgotten.
+- **What's running** on the right (*Ping, Subnet Sweep running*), so a run on another tab isn't forgotten. Click it to go to that tool (with several running, pick one from its list).
 - **The version** at the far right (**v** and a number) is the one you're running: worth including when you report a problem.
 
-On a window under 1100 points wide the words *LAN*, *Gateway*, *Port*, *Domain* and *WAN* drop off (*Port Gi1/0/12* reads *Gi1/0/12*, *Port: listening 42 s* reads *listening 42 s*; **Which port?** stays) (hover an item for what it is) and what's running is a count (*2 running*, its names on hover), so everything still fits at the smallest size.
+What can be clicked (the port, the domain, **Refresh**, what's running and **Update**) is in the link colour, underlined under the pointer; **Tab** reaches each one.
+
+On a window under 1100 points wide the words *LAN*, *Gateway*, *Port*, *Domain* and *WAN* drop off in front of an address or a name (*Port Gi1/0/12* reads *Gi1/0/12*, *Port: listening 42 s* reads *listening 42 s*; **Which port?** stays), and what isn't one is said short: *LAN ?*, *Gateway ?*, *Domain ?* (not checked yet, or unknown), *no domain* (a workgroup computer), *WAN ?*. Hover an item for what it is. What's running is a count (*2 running*, its names on hover), so everything still fits at the smallest size.
 
 ### Which port am I on?
 
-A managed switch announces itself on every port every 30 to 60 seconds: its name, which port this is, the port's VLANs and the switch's management address. **Which port am I on?** listens for that, so you don't have to trace a cable to find the drop. Click **Port** (or **Which port?**) in the status bar, then **Listen**.
+A managed switch announces itself on every port every 30 to 60 seconds: its name, which port this is, the port's VLANs and the switch's management address. **Which port am I on?** listens for that, so you don't have to trace a cable to find the drop. Click **Port** (or **Which port?**) in the status bar, then **▶ Listen**.
 
-- **It only listens.** Nothing is sent: it waits for the switch's own **LLDP** or **CDP** announcement on the wired adapter (the one with this computer's LAN address, else the first with a link), for up to 65 seconds, and stops at the first one heard. A countdown shows how long is left; **Stop** ends it. It isn't a running test, so a Full scan can run meanwhile.
+- **It only listens.** Nothing is sent: it waits for the switch's own **LLDP** or **CDP** announcement on the wired adapter (the one with this computer's LAN address, else the first with a link), for up to 65 seconds, and stops at the first one heard. A countdown shows how long is left; **■ Stop** ends it. It isn't a running test, so a Full scan can run meanwhile.
 - **Plug in a cable.** Wi-Fi never carries these announcements. With no wired adapter, or one with no link (no light on the port: a dead drop or a port that's shut down), it says so straight away. It still works on a drop that gave no address, since the switch announces itself on the wire either way.
 - **What you see:**
 
@@ -247,16 +249,16 @@ A managed switch announces itself on every port every 30 to 60 seconds: its name
 | **Port desc.** | The port's description, often the patch-panel or room label |
 | **VLAN** / **Voice VLAN** | The port's untagged VLAN, and the voice VLAN a phone on it would use |
 | **VLAN names** | The VLANs the switch named on the port (*20 Staff, 30 Voice*) |
-| **Management** | The switch's management address: what to browse to, or ask over SNMP |
+| **Management** | The switch's management address: what to browse to (**Web** beside it opens it in the browser, over https), or ask over SNMP |
 | **PoE** | What the switch says about power on the port (*class 4, 25.5 W allocated*) |
 | **Model** | The switch's description or platform |
 | **Chassis ID** | The switch's own ID, often its MAC |
 
-  Under them, how it was heard (*Heard over LLDP on eth0 (raw socket) after 23 s*). Each line copies from its right-click menu.
+  Under them, how it was heard (*Heard over LLDP on eth0 (raw socket) after 23 s*). Each line copies from its right-click menu. An attempt that named no port says why in place of the lines: amber for what the wire or switch said (nothing heard, no wired link), red for what kept it from listening or asking, plain grey when you stopped it.
 - **Every attempt is logged** as a **Switch port** run in [Results](#16-results), nothing-heard ones too, with the reason. If the cable comes out mid-listen it says the capture broke off, not that the switch is silent. The newest one that named a port is what the status bar shows for the site (hover it for when it was heard, perhaps on an earlier visit; listening again with nothing heard, or no wired link, clears it), and what the [Claude Handoff](#19-claude-handoff)'s inventory records as where the scanner was plugged in, so the map can draw it.
 - **How it listens.** On **Windows** through **Npcap**, the capture driver Wireshark uses, if it's installed (is-alive loads it from Windows' own `System32\Npcap` folder when you press Listen, and doesn't need it otherwise). The capture isn't promiscuous: the adapter still ignores frames meant for other computers. The one change is that while the capture is open, Npcap lets all *multicast* frames through to it (its *all multicast* receive filter), because an adapter otherwise drops multicast to addresses nothing on the computer asked for, and the switch's announcement goes to one of those. That lasts only for the listen: when it ends (at the first announcement, after 65 seconds, or on Stop) is-alive sets the filter back before closing the capture, and Npcap drops it with the capture anyway; nothing about the adapter is saved. If Npcap was installed to let only administrators capture, it says so: run is-alive as administrator, or reinstall Npcap without that option. On **Linux** with a raw socket when is-alive has the *CAP_NET_RAW* capability (or runs with sudo); otherwise, if **lldpd** or **systemd-networkd** is already running, it reads what they heard (`lldpcli`, `networkctl lldp`). When none of these can, it says what would make it work: run is-alive with sudo, or give it the capability. It never suggests installing or starting lldpd, which would announce this computer to every switch it's plugged into.
 - **Nothing heard** after 65 seconds means the switch doesn't announce: unmanaged switches never do, and a managed one can have LLDP and CDP turned off. That isn't a fault.
-- **Ask the switch over SNMP.** After an attempt that didn't name the port, type the address of a switch you know and press **Ask**: it asks that switch (UDP 161, with the community from the [SNMP section](#reading-a-device-over-snmp)) which of its ports has this computer's wired MAC in its forwarding table (BRIDGE-MIB, then Q-BRIDGE). It asks for that one MAC, never for the whole table. If the answer is the switch's uplink to another switch, ask that one next. Logged as a Switch port run too.
+- **Ask the switch over SNMP.** After an attempt that didn't name the port, type the address of a switch you know (the management address heard earlier at this site is filled in for you) and press **▶ Ask** or Enter: it asks that switch (UDP 161, with the community from the [SNMP section](#reading-a-device-over-snmp)) which of its ports has this computer's wired MAC in its forwarding table (BRIDGE-MIB, then Q-BRIDGE). It asks for that one MAC, never for the whole table. If the answer is the switch's uplink to another switch, ask that one next. Logged as a Switch port run too.
 
 ### Full scan
 
@@ -266,11 +268,11 @@ A managed switch announces itself on every port every 30 to 60 seconds: its name
 |---|---|
 | Host info | Records this machine's name, LAN, MAC, gateway, **DHCP** server, its **Lease** (when it was obtained or last renewed, and when it expires, in this computer's local time), **DNS** servers, DNS **Suffix** and WAN, and the is-alive version. DHCP says *none (static address)* for an address set by hand and *unknown* where the system doesn't say (on Linux it's read from NetworkManager, else systemd-networkd's lease); the lease times say *unknown* where the system doesn't keep them, as with systemd-networkd, whose lease file has only the lease's length. These are recorded, not judged: a DHCP server other than the gateway is normal where a domain controller hands out addresses, and one look can't tell whether a second, rogue DHCP server is answering too |
 | Ping | 4 pings to the gateway (or to `1.1.1.1` if there's no gateway) |
-| Port Check | The gateway's common ports (the **Common** preset) |
+| Port Check | The gateway's common ports (the **Common** preset). Not when **Mgmt ports** in Subnet Sweep's **Options** is **Off**: nothing is sent to them, and Results lists a Port Check run that says *Skipped: Mgmt ports is Off* |
 | Traceroute | The route to `1.1.1.1`, to show the way out to the internet |
 | DNS Lookup | `cloudflare.com` through this computer's own DNS settings |
 | Subnet Sweep | Every address on this computer's subnet, then the management ports of likely gear (**Mgmt ports** in Subnet Sweep's **Options**: **Smart** unless you change it), then the web page of each device with a web port open, for what it calls itself (over HTTPS, the certificate that page's own handshake shows is read too; where no page was read over HTTPS but 443, 8443 or 4433 is open, one handshake reads it and closes, nothing sent after it) |
-| Network checks | **Default gateways**: every adapter that's up with a default gateway, read from the system (nothing sent). Two that lead to different gateways are two ways out: a warning such as *Wi-Fi uses 198.51.100.1, not the wired 192.0.2.1: Wi-Fi traffic may bypass the firewall*. One adapter, or both on one gateway, is fine; a VPN's own route doesn't count. **VPN**: whether a VPN is connected and whether the internet goes through it, read from the system (nothing sent). A VPN is known by its adapter: its name or driver (WireGuard, OpenVPN, AnyConnect, GlobalProtect, FortiClient, NetExtender, Zscaler, Tailscale and others, or Windows' own VPN connections) or, on Linux, a tunnel device; one that's up with an IPv4 address counts. *No VPN is connected* (OK) names the adapter the internet goes out through. *Split tunnel* (OK): the VPN is up but the internet goes out locally; it lists the networks routed through the VPN (*Through wg0: 10.20.0.0/16, 172.16.5.0/24*, the first 8 and how many more), which tells you which of the far side's networks this computer can reach. A Linux VPN that keeps its routes in a table of its own (WireGuard's `wg-quick`, Tailscale) lists none, and that doesn't mean it carries none. *Full tunnel* (a warning): the internet goes out through the VPN, so HTTPS inspection, Path MTU and a Speed Test from here measure the VPN and its far end, not this site's internet: disconnect it and run Full scan again. **Captive portal**: one plain-HTTP request to `cp.cloudflare.com/generate_204`, which answers an empty *204 No Content*. Anything else (a redirect, a sign-in or terms page, a filter's block page) is a failure naming where it was sent and the page's title: sign in through a browser and run Full scan again. **HTTPS inspection**: whether a firewall or security software decrypts HTTPS and re-signs it, from the certificates three well-known sites present here (a known inspection product as their issuer, or one issuer on unrelated sites). A warning when it does; a failure when this computer doesn't trust the issuer, since browsers then show certificate errors. Behind a captive portal every site shows the portal's own certificate, so instead of calling that inspection (and telling you to install a certificate) it says the portal is answering and leaves HTTPS unjudged. **Clock**: how far this computer's clock is off, from a time server (or, where that's blocked, an HTTPS site's date): within 30 seconds is fine, past 5 minutes Active Directory sign-in fails. Only an answer to this request from a server that says it's synchronized counts, and it reads right past 2036. **Path MTU**: pings to `1.1.1.1` with *Don't Fragment* set, after a small one gets through (if even that doesn't, it says the MTU couldn't be measured). It tries a whole 1500-byte packet first; if that doesn't pass, a binary search between 1400 and 1500 bytes finds the exact largest packet that does (*1492 bytes is the largest packet that passes (1493 doesn't)*), in at most nine sizes. Under 1400 it says nothing from 1400 bytes up passed. 1.1.1.1 limits how often it answers, so each size is tried three times before it counts as lost, and one lost reply can't send the search the wrong way: the size just above the largest that passed, if it stayed silent, gets one more look before it's called a black hole. Where big packets vanish it takes up to about 30 seconds. The advice names the MTU to set and the TCP MSS that goes with it (40 bytes less). *Path MTU found* (OK): a router answered *fragmentation needed* above the largest size that passed, so connections adjust on their own (1492 is usual on PPPoE). *Silence above N bytes* (a warning): bigger packets vanish with no answer, an MTU black hole where pages half-load and VPNs and file copies stall; lower the MTU or clamp TCP MSS on the router, or let *fragmentation needed* through. When the way to 1.1.1.1 is a VPN adapter it says so, since a tunnel lowers the MTU. For a host across a VPN or a site-to-site tunnel, use Ping's [MTU mode](#path-mtu-to-a-host-mtu). **Wi-Fi** (only when the way out is Wi-Fi; behind a full-tunnel VPN the way out is the tunnel, so there's no Wi-Fi row: disconnect the VPN to see it): one snapshot of the network name (SSID), the access point's address (BSSID), band, channel and its width (*80 MHz wide*; on Windows the width the access point says it runs at), signal in dBm (from −67 up is good, to −75 fair, marginal for calls, below that weak) and the link rates this computer sends and receives at (*link Tx 780 / Rx 866.7 Mbit/s*). It's one moment, so it can't show roaming or a signal that comes and goes. **Nearby Wi-Fi** (with the Wi-Fi row): the access points this computer has heard, from the list the system already keeps (Windows' own list, or NetworkManager's on Linux), with each one's name, BSSID, channel and signal. Those on this connection's channel come first: they're its co-channel interference, sharing its airtime (on 2.4 GHz, channels under 5 apart overlap too and are listed next). It's reported, not judged, and says how long ago the newest entry was heard where Windows says (NetworkManager doesn't). Full scan never scans for networks itself: that makes the Wi-Fi radio hop channels, which would upset the pings and the trace running at the same time. To get a fresh list, open the Network checks run in **Results** and click **Scan Wi-Fi** under its buttons (faint while any test is running): the adapter scans for a few seconds (the connection can pause), and the list is logged as a **Wi-Fi scan** run, one row per access point (SSID, BSSID, band, channel, signal, and *yes* under *connected* for the one you're on). On Windows 11 24H2 and later Windows only gives the network name, access point and the nearby list to apps allowed location: if *Let desktop apps access your location* (Settings › Privacy & security › Location) is off, the checks say so and show what Windows still gave |
+| Network checks | **Default gateways**: every adapter that's up with a default gateway, read from the system (nothing sent). Two that lead to different gateways are two ways out: a warning such as *Wi-Fi uses 198.51.100.1, not the wired 192.0.2.1: Wi-Fi traffic may bypass the firewall*. One adapter, or both on one gateway, is fine; a VPN's own route doesn't count. **VPN**: whether a VPN is connected and whether the internet goes through it, read from the system (nothing sent). A VPN is known by its adapter: its name or driver (WireGuard, OpenVPN, AnyConnect, GlobalProtect, FortiClient, NetExtender, Zscaler, Tailscale and others, or Windows' own VPN connections) or, on Linux, a tunnel device; one that's up with an IPv4 address counts. *No VPN is connected* (OK) names the adapter the internet goes out through. *Split tunnel* (OK): the VPN is up but the internet goes out locally; it lists the networks routed through the VPN (*Through wg0: 10.20.0.0/16, 172.16.5.0/24*, the first 8 and how many more), which tells you which of the far side's networks this computer can reach. A Linux VPN that keeps its routes in a table of its own (WireGuard's `wg-quick`, Tailscale) lists none, and that doesn't mean it carries none. *Full tunnel* (a warning): the internet goes out through the VPN, so HTTPS inspection, Path MTU and a Speed Test from here measure the VPN and its far end, not this site's internet: disconnect it and run Full scan again. **Captive portal**: one plain-HTTP request to `cp.cloudflare.com/generate_204`, which answers an empty *204 No Content*. Anything else (a redirect, a sign-in or terms page, a filter's block page) is a failure naming where it was sent and the page's title: sign in through a browser and run Full scan again. **HTTPS inspection**: whether a firewall or security software decrypts HTTPS and re-signs it, from the certificates three well-known sites present here (a known inspection product as their issuer, or one issuer on unrelated sites). A warning when it does; a failure when this computer doesn't trust the issuer, since browsers then show certificate errors. Behind a captive portal every site shows the portal's own certificate, so instead of calling that inspection (and telling you to install a certificate) it says the portal is answering and leaves HTTPS unjudged. **Clock**: how far this computer's clock is off, from a time server (or, where that's blocked, an HTTPS site's date): within 30 seconds is fine, past 5 minutes Active Directory sign-in fails. Only an answer to this request from a server that says it's synchronized counts, and it reads right past 2036. **Path MTU**: pings to `1.1.1.1` with *Don't Fragment* set, after a small one gets through (if even that doesn't, it says the MTU couldn't be measured). It tries a whole 1500-byte packet first; if that doesn't pass, a binary search between 1400 and 1500 bytes finds the exact largest packet that does (*1492 bytes is the largest packet that passes (1493 doesn't)*), in at most nine sizes. Under 1400 it says nothing from 1400 bytes up passed. 1.1.1.1 limits how often it answers, so each size is tried three times before it counts as lost, and one lost reply can't send the search the wrong way: the size just above the largest that passed, if it stayed silent, gets one more look before it's called a black hole. Where big packets vanish it takes up to about 30 seconds. The advice names the MTU to set and the TCP MSS that goes with it (40 bytes less). *Path MTU found* (OK): a router answered *fragmentation needed* above the largest size that passed, so connections adjust on their own (1492 is usual on PPPoE). *Silence above N bytes* (a warning): bigger packets vanish with no answer, an MTU black hole where pages half-load and VPNs and file copies stall; lower the MTU or clamp TCP MSS on the router, or let *fragmentation needed* through. When the way to 1.1.1.1 is a VPN adapter it says so, since a tunnel lowers the MTU. For a host across a VPN or a site-to-site tunnel, use Ping's [MTU mode](#path-mtu-to-a-host-mtu). **Wi-Fi** (only when the way out is Wi-Fi; behind a full-tunnel VPN the way out is the tunnel, so there's no Wi-Fi row: disconnect the VPN to see it): one snapshot of the network name (SSID), the access point's address (BSSID), band, channel and its width (*80 MHz wide*; on Windows the width the access point says it runs at), signal in dBm (from −67 up is good, to −75 fair, marginal for calls, below that weak) and the link rates this computer sends and receives at (*link Tx 780 / Rx 866.7 Mbps*). It's one moment, so it can't show roaming or a signal that comes and goes. **Nearby Wi-Fi** (with the Wi-Fi row): the access points this computer has heard, from the list the system already keeps (Windows' own list, or NetworkManager's on Linux), with each one's name, BSSID, channel and signal. Those on this connection's channel come first: they're its co-channel interference, sharing its airtime (on 2.4 GHz, channels under 5 apart overlap too and are listed next). It's reported, not judged, and says how long ago the newest entry was heard where Windows says (NetworkManager doesn't). Full scan never scans for networks itself: that makes the Wi-Fi radio hop channels, which would upset the pings and the trace running at the same time. To get a fresh list, open the Network checks run in **Results** and click **Scan Wi-Fi** under its buttons (faint while any test is running): the adapter scans for a few seconds (the connection can pause), and the list is logged as a **Wi-Fi scan** run, one row per access point (SSID, BSSID, band, channel, signal, and *yes* under *connected* for the one you're on). On Windows 11 24H2 and later Windows only gives the network name, access point and the nearby list to apps allowed location: if *Let desktop apps access your location* (Settings › Privacy & security › Location) is off, the checks say so and show what Windows still gave |
 | Domain join | How this computer is joined (Active Directory, Entra ID, hybrid or a workgroup) and to which domain, from `dsregcmd /status` or `realm list`: see [Domain join](#15-domain-join) |
 
 In under a minute you know whether a problem is this computer, the local network, the router or the internet beyond it. Full scan is greyed out while another test is running (an inspector's SNMP read too); stop it or wait. The Speed Test isn't part of it: run that from its own tab.
@@ -279,7 +281,7 @@ When every check is done and the sweep found something, the **Map** tab glows br
 
 ### Site report
 
-**Report** (in the nav, under **VISIT**) puts the visit on one web page: for the client, the ticket or the next technician. It's made from what the other tabs already hold, so a Full scan, a backup opened in Config Export and a few notes are enough for a complete document. It opens in any browser, and the browser's **Print → Save as PDF** makes the PDF.
+**Site report** (in the nav, under **VISIT**, or the site menu's **Site report…**) puts the visit on one web page: for the client, the ticket or the next technician. It's made from what the other tabs already hold, so a Full scan, a backup opened in Config Export and a few notes are enough for a complete document. It opens in any browser, and the browser's **Print → Save as PDF** makes the PDF.
 
 | Field or row | What it's for |
 |---|---|
@@ -290,7 +292,7 @@ When every check is done and the sweep found something, the **Map** tab glows br
 | **Infrastructure** | Every gateway, switch, access point, server and printer: role, IP, MAC, vendor, what it plugs into (and the port), open ports, flags and the note on its card. A role or an uplink that is-alive worked out, not read from a backup or a config, is marked *inferred*; point at the word for what it was worked out from |
 | **Clients** | Every client the map knows, **whatever Clients shows on the map**, with what it's connected to |
 | **Tech notes** | The Notes tab, photos included. Notes are redacted only where you marked a value in Notes (and the loaded configs' secrets): they aren't scanned for anything else. If the notes, or the card notes of the rows ticked (**Infrastructure**, **Clients**), still hold full MAC addresses, `DOMAIN\user` logons or share paths, or pasted scan output (XML), a ⚠ line above **Save report…** says how many of each, so you can mark them or untick the row; unticking clears it |
-| **Test results** | Every run in Results. Off by default: like the Claude Handoff's, it can hold other clients' hosts, so the row lists its targets for you to check |
+| **Results log** | Every run in Results. Off by default: like the Claude Handoff's, it can hold other clients' hosts, so the row lists its targets for you to check |
 
 At the top of the page, tiles count the devices, the findings by severity and the changes. The last tile says where the data came from: **Scanned from** with the LAN, gateway and WAN of the sweep on the live map when it has one (where this computer was when the sweep ran), else **This report was made on** with this computer's own, which says nothing about the site when you save the report back at the office. A section with nothing in it is left out, and so is a column no device has a value for (no MAC column for a map Claude drew, no Site column for one site). A plan, a training map or an example says so under the title, as it does on the Map tab.
 
@@ -304,7 +306,7 @@ Drag a UniFi backup, SonicWall export or report, Meraki export, `/mapnetwork` ma
 |---|---|
 | **Map** | [Config Export](#10-config-export) reads the files and you stay on the Map, which redraws with them; a saved map opens as a saved map. A file being read shows as *Reading …* under the Map's toolbar, and one that can't be read says why in a message at the bottom of the window. A Meraki config is read too, but the Map doesn't draw it: a message says so |
 | **Notes** | A photo (PNG, JPEG, WebP) or notes (`.md`, `.txt`) go into [Notes](#12-notes), as **File ▾ › Open…** takes them. Anything else goes to Config Export; if nothing went into Notes, Config Export comes on screen to show it |
-| **Config Export** | It reads them, as **Open file…** does |
+| **Config Export** | It reads them, as **Open files…** does |
 | **Any other tab** | Config Export comes on screen and reads them |
 
 Files dropped while Config Export is still reading others wait their turn and are read right after; nothing dropped is lost. A saved map, wherever it's dropped, opens on the Map.
@@ -322,9 +324,9 @@ Files dropped while Config Export is still reading others wait their turn and ar
 | **Host** | A name (`printer01`, `google.com`) or address (`192.168.1.1`, `2606:4700::1111`). A MAC address, or a name the last sweep or the Map saw with a MAC, makes it a **Wake** instead (below) |
 | **▶ Start / ■ Stop** | Start the run (or press Enter); stop it (or press Esc) |
 | **▶ Wake / ▶ Wake & wait** | (In Start's place when **Host** is a MAC) Send Wake-on-LAN; with an address known, then wait for the device to come up. A line beside it, in the **ICMP / TCP** switch's place, says what it will do |
-| **ICMP / TCP / MTU / Wake** | **ICMP** is the classic ping. **TCP** times a connection to a port instead, for devices and firewalls that ignore ICMP. **MTU** finds the largest packet that reaches the host whole ([below](#path-mtu-to-a-host-mtu)). **Wake** sends Wake-on-LAN ([below](#waking-a-device-wake-on-lan)) |
+| **ICMP / TCP / MTU / Wake** | **ICMP** is the classic ping. **TCP** times a connection to a port instead, for devices and firewalls that ignore ICMP. **MTU** finds the largest packet that reaches the host whole ([below](#path-mtu-to-a-host-mtu)). **Wake** sends Wake-on-LAN ([below](#waking-a-device-wake-on-lan)). On a narrow window the switch (and **Port** after it) moves to a second row, under **Host** |
 | **Port** | (TCP only) The port to connect to; 443 by default |
-| **Count** | How many pings; **0** keeps going until you stop it |
+| **Count** | (Under **Options**) How many pings; **0** keeps going until you stop it |
 | **Interval** | Time between pings (100 ms to 60 s; default 1000 ms) |
 | **Timeout** | How long to wait for each reply before calling it lost (default 1000 ms) |
 | **Size** | (ICMP only) The size of each ping's data, in bytes (default 32) |
@@ -332,15 +334,16 @@ Files dropped while Config Export is still reading others wait their turn and ar
 
 ### Reading the result
 
-- **The status row** shows the address being pinged, **Sent** and **Received**, **Loss** (green at 0%, amber for some loss, red for 100%) and **Min / Avg / Max** round-trip time.
+- **The status row** shows the address being pinged, then, from the first ping sent, **Sent** and **Received**, **Loss** (green at 0%, amber for some loss, red for 100%) and **Min / Avg / Max** round-trip time.
 - **The graph** draws each reply as a point on a green line; a red tick is a reply that never came back. The scale in the top left corner is the highest reply time on screen.
 - **Each line** is one ping: `#3  reply from 1.1.1.1: bytes=32 time=12.6 ms ttl=57`. (From a real network, `1.1.1.1` replies with a TTL around 50 to 60.) Lost ones say *request timed out*, or why: *TTL expired in transit*, *destination unreachable*. A router's *redirect* along the way isn't counted against the ping: the reply after it is.
+- **A ping this computer can't send** (no ping program, a firewall on this computer refusing it) stops the run before anything has answered, in red under the run bar: *Stopped: … That's this computer, not the network*. It isn't counted as loss. After a reply, the same error is a lost ping like any other (the link went away mid-run).
 
 ### Waking a device (Wake-on-LAN)
 
 Pick **Wake** beside **ICMP** and **TCP**, type the device's MAC in **Host** (`00:11:32:ab:cd:ef`, or with dashes) and press **▶ Wake**: it sends a Wake-on-LAN packet that turns on a computer that's asleep or shut down, if its network card is set up for it. Typing a MAC picks **Wake** by itself (and goes back to ICMP or TCP when the box no longer holds a MAC). With **Wake** picked, a name the last sweep or the Map saw with a MAC (`FRONTDESK-PC`, `frontdesk-pc.local`) wakes that device too; with **ICMP** or **TCP** a name is always pinged. With nothing to wake in the box, **▶ Wake** is greyed out and says what to type. Beside the switch a line says what it will do, cut short with … on a narrow window (the button's tooltip has it whole).
 
-With an address known the button reads **Wake & wait**: after the packet it pings that address every 5 seconds for up to 3 minutes and ends with *is up after N s* or *No answer*. The address is the one typed after the MAC (`00:11:32:ab:cd:ef 192.168.1.50`), else where the last sweep or the Map saw that MAC. With none it only sends the packet; ping it yourself a minute later.
+With an address known the button reads **Wake & wait**: after the packet it pings that address every 5 seconds for up to 3 minutes and ends with *is up after N s* or *No answer*. The address is the one typed after the MAC (`00:11:32:ab:cd:ef 192.168.1.50`), else where the last sweep or the Map saw that MAC. With none it only sends the packet; ping it yourself a minute later. Those pings are fixed, so **Wake** has no **Options**. If this computer can't send them, the wait stops at once and says so, as a ping does.
 
 Where the packet goes:
 
@@ -396,9 +399,9 @@ How to read it:
 
 ### Common problems
 
-- **"could not resolve …"**: the name doesn't exist, or DNS isn't working. Try the address instead, and check the name in [DNS Lookup](#8-dns-lookup).
+- **"Couldn't resolve …"**: the name doesn't exist, or DNS isn't working. Try the address instead, and check the name in [DNS Lookup](#8-dns-lookup).
 - **All replies lost to one device, others fine**: many devices (Windows PCs by default, some cameras) don't answer ping. Try **TCP** with a port it serves (3389 for a Windows PC with Remote Desktop, 80 or 443 for a web interface).
-- **Linux, every ping fails at once with an error**: see [Troubleshooting → Ping doesn't work on Linux](#ping-doesnt-work-on-linux).
+- **It stops at once with *That's this computer, not the network***: the ping never left this computer. On Linux, see [Troubleshooting → Ping doesn't work on Linux](#ping-doesnt-work-on-linux); on Windows, check a firewall or security product on this computer isn't blocking is-alive.
 
 **CSV columns** (when exported from Results): target, mode, port, seq, from, status, rtt_ms, ttl, bytes. A **Path MTU** run's: target, status, largest, detail.
 
@@ -413,13 +416,13 @@ How to read it:
 | Control | What it does |
 |---|---|
 | **Host** | The device's name or address |
-| **Ports** | A list and/or ranges: `22,80,443,8000-8100`. `U:` before a port or range makes it UDP: `443,U:500,U:4500` checks TCP 443 and UDP 500 and 4500 (see *VPN endpoints (UDP)* below) |
+| **Ports** | A list and/or ranges: `22,80,443,8000-8100`. `U:` before a port or range makes it UDP: `443,U:500,U:4500` checks TCP 443 and UDP 500 and 4500 (see *VPN endpoints (UDP)* below). On the **Host** row after **▶ Start** when the window has room (1100 points wide and up), on a row of its own under **Host** when it hasn't. Enter here starts the run too |
 | **Presets ▾** | Ready-made lists (below); hover one to see its ports |
-| **Timeout** | How long to wait for each port (default 1500 ms) |
+| **Timeout** | (Under **Options**, like the rest of this table) How long to wait for each port (default 1500 ms) |
 | **Speed** | How fast to probe: **Gentle**, **Normal** (default), **Fast**, **Unthrottled**. The two numbers beside it are the rate (probes per second, 0 = no limit) and how many run at once; change them by hand for *Custom* |
-| **Show closed/filtered** | List every port, not just the open ones |
+| **Show closed/filtered** | List every port, not just the open ones. When nothing is open, the empty table has a **Show closed/filtered** button that turns it on |
 | **Prefer IPv6** | Use the device's IPv6 address when it has both |
-| **Certificates** | Read the TLS certificate on each open port that speaks TLS (on by default; see *Certificates* below) |
+| **Certificates** | Read the TLS certificate on each open port that speaks TLS (on by default; see *Certificates* below). Folded, its chip reads *certificates* or *no certificates* |
 
 **Presets:**
 
@@ -458,11 +461,11 @@ A UDP port shows as `500/udp` and reads differently, because UDP has no handshak
 
 The VPN ports (500, 4500, 1194, 51820 over UDP) are always listed, closed or not, since their silence is the answer you came for.
 
-The status row counts **open** ports and how many were scanned; a progress bar shows rate and time left while it runs.
+The status row counts **open** ports and how many were checked; a progress bar shows rate and time left while it runs. A check started from elsewhere (Full scan, a Sweep or Map card, Results' **Run again**) checks the **Common** ports and leaves the **Ports** box as you typed it: the status row then ends with *· Common ports* (hover it for the list). In the table, text reads from the left and the numbers (**Port**, **Time**) line up on the right.
 
 ### Certificates
 
-With **Certificates** ticked, each open port that speaks TLS gets a **Certificate** column: who the certificate is for, who issued it, how long it has left, and whether this computer trusts it. These ports are read: HTTPS (443, 8443, 9443), SSL-VPN portals (4433, 4443, 10443), LDAPS (636, 3269), mail over TLS (465, 993, 995), DNS over TLS (853), WinRM over HTTPS (5986), and the web admin of a Synology (5001) or Proxmox (8006). An open port that isn't a known service is tried as well and shows a certificate only if it answers in TLS. When the run has UDP ports the column is headed **Details** and holds the UDP answers too; certificates are read over TCP only. Known plain-text services (SSH, HTTP, SMB, RDP) aren't tried, and nor is SMTP on 25 or 587, which only starts TLS after a command (the **Domains** tab's SMTP check covers that).
+With **Certificates** ticked, each open port that speaks TLS gets a **Certificate** column: who the certificate is for, who issued it, how long it has left, and whether this computer trusts it. These ports are read: HTTPS (443, 8443, 9443), SSL-VPN portals (4433, 4443, 10443), LDAPS (636, 3269), mail over TLS (465, 993, 995), DNS over TLS (853), WinRM over HTTPS (5986), and the web admin of a Synology (5001) or Proxmox (8006). An open port that isn't a known service is tried as well and shows a certificate only if it answers in TLS. When the run has UDP ports the column is headed **Details** and holds the UDP answers too; certificates are read over TCP only. Known plain-text services (SSH, HTTP, SMB, RDP) aren't tried, and nor is SMTP on 25 or 587, which only starts TLS after a command (the **Domain Health** tab's SMTP check covers that).
 
 | The cell reads | Meaning |
 |---|---|
@@ -537,7 +540,7 @@ A device you expect to see with nothing open and every port *filtered* (tick **S
 | **Resolve names** | Look up each router's name (on by default; off is quicker) |
 | **Prefer IPv6** | Trace over IPv6 when the destination has both |
 
-Three probes go to each hop. The table shows **Hop**, **RTT 1–3** (the three round-trip times), **Address** and **Name**. The status row says **Tracing** *address*, then **✔ destination reached** or **destination not reached**. When probes can't be sent at all (no `ping` program, a send this computer's firewall refuses), it stops at that hop and says so, rather than listing 30 hops of *request timed out* that look like the network's fault.
+Three probes go to each hop. The table shows **Hop**, **RTT 1–3** (the three round-trip times), **Address** and **Name**; its header stays in place while a long trace scrolls under it. The status row says **Tracing** *address*, then **✔ destination reached** or **destination not reached**. When probes can't be sent at all (no `ping` program, a send this computer's firewall refuses), it stops at that hop and says so, rather than listing 30 hops of *request timed out* that look like the network's fault.
 
 ### Example: where is the delay?
 
@@ -578,8 +581,8 @@ How to read it:
 | **Speed** | As in [Port Check](#5-port-check) |
 | **Resolve names** | Name each device (on by default): from DNS, else the name the device gives itself (below). On this computer's own segment it also sends the DNS-SD browse and SSDP search, which find and describe more devices (below) |
 | **Mgmt ports** | After the sweep, check live devices' management ports: **Off**, **Smart** (the default) or **All hosts**; see below |
-| **Inventory…** | Save the live devices as JSON for Claude's `/mapnetwork` (after a run), every name as the table shows it. The Claude Handoff's copy follows its **Client names** instead |
-| **Import scan…** | Bring in an Advanced IP Scanner scan (its XML export) in place of a sweep: see [Importing an Advanced IP Scanner scan](#importing-an-advanced-ip-scanner-scan). Nothing is sent on the network |
+| **Import scan…** | At the right end of the run bar (under the box on a narrow window): bring in an Advanced IP Scanner scan (its XML export) in place of a sweep: see [Importing an Advanced IP Scanner scan](#importing-an-advanced-ip-scanner-scan). Nothing is sent on the network |
+| **Export ▾** | In the status row after a run, beside **Copy** and **Save…**: the table as **CSV…**, **JSON…**, **Markdown…** or **HTML…**, and **Save inventory…**, the live devices as JSON for Claude's `/mapnetwork`, every name as the table shows it. The Claude Handoff's copy follows its **Client names** instead |
 
 ### How it finds devices
 
@@ -591,7 +594,7 @@ Past a router there's no ARP, so on a remote subnet only devices that answer pin
 
 **DNS-SD** (Bonjour): with **Resolve names** on and the sweep covering part of this computer's own network, the sweep also sends one multicast DNS question to the segment, asking which services devices offer, which are printers, and which offer file shares (`_smb._tcp`) or a web page (`_http._tcp`). It's sent from an ordinary port, never port 5353, and devices answer straight back to it. Printers answer with their make and model (`ty=` and `product=` in their DNS-SD record), their print queue (`rp=`, such as `ipp/print`) and the page languages they take (`pdl=`, such as PDF or PCL), which the inspector shows as **Model**, **Queue** and **Languages**, with **Services** listing what the device offers (`_ipp._tcp` printing, `_smb._tcp` file sharing, `_airplay._tcp`, `_googlecast._tcp` and so on). Nothing is sent to a printer's own ports.
 
-**SSDP** (UPnP): at the same moment, the sweep sends one SSDP search to the segment, asking every device to say what it is. It's sent from an ordinary port, never port 1900, and devices answer straight back to it. The inspector shows a device's answer as **UPnP** (its server: operating system and often its product, such as a NAS's) and **UPnP types** (*MediaRenderer* for a TV or speaker, *InternetGatewayDevice* for a router with UPnP on). A device also gives the address of its description page: it's kept in the Inventory as text and never opened.
+**SSDP** (UPnP): at the same moment, the sweep sends one SSDP search to the segment, asking every device to say what it is. It's sent from an ordinary port, never port 1900, and devices answer straight back to it. The inspector shows a device's answer under **UPnP**: **Server** (operating system and often its product, such as a NAS's) and **Types** (*MediaRenderer* for a TV or speaker, *InternetGatewayDevice* for a router with UPnP on). A device also gives the address of its description page: it's kept in the Inventory as text and never opened.
 
 **Found by multicast:** a device that ignores ping and ARP but answers DNS-SD or SSDP (TVs, cast devices and smart speakers often do) is added to the list, as long as it's inside the range you swept and on this computer's own segment. Its **Time** says *no ping*, the status row counts it as *multicast only*, and its inspector says *Host · mDNS only* (or *SSDP only*, or both), with a note. Every device's inspector has **Found by**, every way it answered (*ping*, *ARP*, *mDNS (DNS-SD)*, *SSDP (UPnP)*); the report ends each line with the same, and the Inventory and CSV have it as `found_by`. Multicast doesn't cross a router, so **only devices on this computer's own segment can answer**: a device on a routed network with no model or UPnP answer isn't a sign of anything, and none is ever added from there. The report says how many answered each and how many were found only this way.
 
@@ -605,13 +608,13 @@ Past a router there's no ARP, so on a remote subnet only devices that answer pin
 | **Smart** (default) | The gateway, network gear, NAS, printers and cameras (their admin pages, a telnet left open), and devices from makers it doesn't know (open ports are what tell their role). It skips what's clearly someone's phone or laptop: a private MAC, or a laptop or phone network card's maker such as Intel, Realtek, Apple or Samsung. That includes a gear maker's virtual MAC, so off the gateway one is named only by **All hosts** (or by matching a SonicWall export on the Map). Fewer probes for intrusion detection to notice |
 | **All hosts** | Every live device, phones and laptops too |
 
-Every device the sweep found stays in the list and on the Map whether its ports were checked or not; one Smart skipped says *not checked* in **Open ports**, not that nothing is open (while the ports are being tried it says *checking…*). A sweep stopped part way says so in its report and in the Inventory (`complete: false`), and hosts whose ports it hadn't finished say *not checked*. Full scan uses the same choice: set **Off** where you mustn't port-scan.
+Every device the sweep found stays in the list and on the Map whether its ports were checked or not; one Smart skipped says *not checked* in **Open ports**, not that nothing is open (while the ports are being tried it says *checking…*). A sweep stopped part way says so in its report and in the Inventory (`complete: false`), and hosts whose ports it hadn't finished say *not checked*. Full scan uses the same choice, for its sweep and for the gateway's ports: set **Off** where you mustn't port-scan, and Full scan checks no ports at all (Results lists its Port Check as *Skipped: Mgmt ports is Off*). The choice lasts until is-alive closes; it starts on **Smart**.
 
 ### Importing an Advanced IP Scanner scan
 
-If the site was scanned with Advanced IP Scanner, bring its scan in instead of pasting it into the notes: in Advanced IP Scanner, export the results as XML; in is-alive, **Import scan…** (beside **Inventory…**, or on the empty tab) and pick the file. A file of rows copied out of the XML on their own (no `<rows>` around them) reads too.
+If the site was scanned with Advanced IP Scanner, bring its scan in instead of pasting it into the notes: in Advanced IP Scanner, export the results as XML; in is-alive, **Import scan…** (at the right end of the run bar, or on the empty tab) and pick the file. A file of rows copied out of the XML on their own (no `<rows>` around them) reads too.
 
-The scan then takes the tab's place as the last run, as if it had been swept: the table, the **Map**, **Results** (a *Subnet Sweep* run), the site report and the Claude Handoff's sweep inventory all get its hosts. Only rows Advanced IP Scanner marked **alive** become hosts. The status row says *imported* and how many rows were *not alive* (hover it for dead and unknown separately, the file's name and when the scan ran); the report says the same. **Ranges** in the report and inventory are the addresses the file covered: one per /24 (the lowest to the highest there), and for a scan across more than 32 of them, one span per /16, or one from the lowest address to the highest. **Scanned** is the newest row date. If an address has two rows, the alive one is kept.
+The scan then takes the tab's place as the last run, as if it had been swept: the table, the **Map**, **Results** (a *Subnet Sweep* run), the site report and the Claude Handoff's sweep inventory all get its hosts. Only rows Advanced IP Scanner marked **alive** become hosts. The status row names the file (*Imported: scan.xml*) where a sweep names its ranges, and says how many rows were *not alive* (hover the file's name for dead and unknown separately and when the scan ran); the report says the same. **Ranges** in the report and inventory are the addresses the file covered: one per /24 (the lowest to the highest there), and for a scan across more than 32 of them, one span per /16, or one from the lowest address to the highest. **Scanned** is the newest row date. If an address has two rows, the alive one is kept.
 
 | From the export | In is-alive |
 |---|---|
@@ -626,20 +629,34 @@ The scan then takes the tab's place as the last run, as if it had been swept: th
 | `date` | **Scanned**, and the inventory's `scanned_at` |
 | `user` | Never imported |
 
-An imported host's **Time** says *imported* (is-alive didn't ping it; **Ping** or **Ports** checks it from here), there's no **TTL** column, and its inspector says *Host · imported*. **Found by** says *Advanced IP Scanner (imported)*, and the CSV and inventory have `found_by` *ais*. On the Map its card says *Alive in an imported Advanced IP Scanner scan* with the scan's date. **Start** sweeps again as usual, replacing the import.
+An imported host's **Time** says *imported* (is-alive didn't ping it; **Ping** or **Port Check** checks it from here), there's no **TTL** column, and its inspector says *Host · imported*. **Found by** says *Advanced IP Scanner (imported)*, and the CSV and inventory have `found_by` *ais*. On the Map its card says *Alive in an imported Advanced IP Scanner scan* with the scan's date. **Start** sweeps again as usual, replacing the import.
 
 🔑 **Privacy:** who was logged on (Advanced IP Scanner's `user`) is never read, and shares and printers are counted, never named, so none of it reaches the report, the Map or the Claude Handoff. In the Handoff, a PC's NetBIOS name follows **Client names** like its name. The file's name shows only on the tab (it may name the client).
 
 ### A device's details
 
-Click a device's row to open it in the **inspector** on the right: what it is (*Gateway*, *This machine*, *Host*, *ARP only* when it didn't answer ping, or *mDNS only* / *SSDP only* when only the multicast browse found it), its name and address, then its MAC, vendor, where its name came from (*DNS*, or the device itself over NetBIOS or multicast DNS), ping time, TTL and, when its ports were checked, its open ports with what each is for (or that **Smart** skipped it). **Web page** is what the device's own page calls it (its title, such as *UniFi OS* or *SonicWall - Authentication*, else its server's name; a title that says nothing, such as *Loading...*, *Login*, *Redirecting* or *Please wait*, counts as none, so the server's name shows instead): one read of its page where a web port answered, no login; it also tells the Map what a device of an unknown maker is. **Certificate** is the subject of the certificate its HTTPS management page showed in that same read (*CN=…, OU=…, O=…*, the parts it has), with **Cert names** (the names and addresses it's for), **Cert issued by** (*itself (self-signed)* for most devices) and **Cert valid until** (*(expired)* after the date when it's past). Device certificates often carry the model or serial (a FortiGate's *FGT60F…*, a NAS's or a printer's model, a camera maker), so where the page has no real title (none, or a placeholder) the Subnet Sweep report shows the subject after the server's name and the Map uses it for the role. It's the device's own claim: read, never trusted, and a self-signed or expired certificate is usual on a device's own page, so it's a note, never a finding. **Also from** lists any other MAC the address answered from during the sweep, with a warning: two devices may share the address (a duplicate IP), or it failed over mid-sweep; the Map makes it a finding. **Found by** says every way it answered. **Model**, **Queue**, **Languages** and **Services** are what it said over DNS-SD, and **UPnP** and **UPnP types** what it said over SSDP (above), each with a note that only this segment's devices can answer. A computer or print server that shares a printer shows that printer's model; one sharing several different printers shows none. Its buttons:
+Click a device's row to open it in the **inspector** on the right, laid out like a Map card's. At the top, what it is (*Gateway*, *This machine*, *Host*, *Host · ARP only* when it didn't answer ping, *Host · mDNS only* / *SSDP only* when only the multicast browse found it, or *Host · imported*), its name and address, and its buttons (below). In the table, the gateway's and this computer's **Name** say so too, faintly after the name. A warning comes first when there is one: **Duplicate IP?** when the address answered from more than one MAC during the sweep (each other MAC is listed as **Also from**: two devices may share the address, or it failed over mid-sweep; the Map makes it a finding), or a self-assigned address (169.254.x.x), which means it got no address from DHCP. Then, a section each:
 
-- **Ping**, **Ports**, **Trace**: run that tool against it in its own tab.
-- **Web**: open its web page in the browser (https, or what its open ports say: 8443, or plain http on 80).
-- **On map**: switch to the Map with its card selected (if it's on the map).
-- **Domain join**: put it in Domain join's **Other computers** box (nothing is sent until you press Start).
-- **Wake**: send it Wake-on-LAN, as [Ping's Wake](#waking-a-device-wake-on-lan) does (greyed out without a real MAC: a private MAC doesn't wake). Right-clicking a device's row offers the same **Wake (Wake-on-LAN)**, under **Copy IP**, **Copy name**, **Copy MAC** and **Copy vendor** (each only when it has one).
+- **Details**: its MAC, vendor, where its MAC and name came from (*DNS*, or the device itself over NetBIOS or multicast DNS), **Found by** (every way it answered), ping time and TTL.
+- **Open ports**: when its ports were checked, each open one with what it's for; when they weren't, why (**Smart** skipped it, **Mgmt ports** was **Off**, or the sweep stopped first) and what to do instead.
+- **Web page**: **Title** is what the device's own page calls it (its title, such as *UniFi OS* or *SonicWall - Authentication*, else its server's name; a title that says nothing, such as *Loading...*, *Login*, *Redirecting* or *Please wait*, counts as none, so the server's name shows instead): one read of its page where a web port answered, no login; it also tells the Map what a device of an unknown maker is. **Certificate** is the subject of the certificate its HTTPS management page showed in that same read (*CN=…, OU=…, O=…*, the parts it has), with **Cert names** (the names and addresses it's for), **Cert issued by** (*itself (self-signed)* for most devices) and **Cert valid until** (*(expired)* after the date when it's past). Device certificates often carry the model or serial (a FortiGate's *FGT60F…*, a NAS's or a printer's model, a camera maker), so where the page has no real title (none, or a placeholder) the Subnet Sweep report shows the subject after the server's name and the Map uses it for the role. It's the device's own claim: read, never trusted, and a self-signed or expired certificate is usual on a device's own page, so it's a note, never a finding.
+- **DNS-SD**: **Model**, **Queue**, **Languages** and **Services**, what it said over DNS-SD (above). A computer or print server that shares a printer shows that printer's model; one sharing several different printers shows none.
+- **UPnP**: **Server** and **Types**, what it said over SSDP (above). Under the last of these two, a note says that only this segment's devices can answer.
+- **Imported**: for a host from an imported scan, what Advanced IP Scanner recorded ([above](#importing-an-advanced-ip-scanner-scan)).
+
+Its buttons, under its name:
+
+- **Ping**, **Port Check**, **Traceroute**: run that tool against it in its own tab.
 - **SNMP**: ask this one device what it is over SNMP ([below](#reading-a-device-over-snmp)). Greyed out while another device is being read. With the community empty it only opens the section, to type one in.
+- **Web**: open its web page in the browser (https, or what its open ports say: 8443, or plain http on 80). Shown when a web port is open, when its page was read, or when its ports weren't checked.
+- **SSH**, **RDP**: open this computer's SSH or Remote Desktop client to it, when port 22 or 3389 is open and the client is there, as on a [Map card](#the-inspector-right). It asks for the log-in; nothing is stored.
+
+**⋯** at the inspector's top opens the device's menu, the same one right-clicking its row opens:
+
+- **Copy name**, **Copy IP**, **Copy MAC**, **Copy vendor** (each only when it has one, the value on the right) and **Copy all details** (everything the inspector lists, as text).
+- **Wake (Wake-on-LAN)**: send it Wake-on-LAN, as [Ping's Wake](#waking-a-device-wake-on-lan) does (greyed out without a real MAC: a private MAC doesn't wake).
+- **Domain join**: put it in Domain join's **Other computers** box (nothing is sent until you press Start).
+- **On map**: switch to the Map with its card selected. Greyed out, saying *Not on the map*, when the live map has no card at its address (another network's map is open, or its clients are folded into one card).
 
 Click the row again, or the inspector's **×**, to close it. In a window 1100 points wide or more it sits beside the table, which gets narrower; in a smaller one it floats over the table's right side (the run bar above stays clear) and **Esc** closes it. When the table gets narrow, **Vendor** drops out first, then **MAC**, then **TTL** (so the open ports still fit at the smallest window): all three stay in the inspector.
 
@@ -647,20 +664,20 @@ Click the row again, or the inspector's **×**, to close it. In a window 1100 po
 
 A sweep says a device is there; SNMP is how you find out what it is when nothing else will say: the firewall's model and firmware, a printer's toner, a NAS's serial, the switch port an unknown box is plugged into. **SNMP** is a button in the Sweep inspector and in a Map card's inspector. It asks **only the device you picked, only when you press it**: never during a sweep or a Full scan, and never across a subnet.
 
-Pressing it opens an **SNMP** section under the buttons and starts the read. The section has:
+Pressing it opens an **SNMP** section under the buttons and starts the read. Click **SNMP** at the section's top to fold it away: folded, it shows what was read beside the word (the device's name and model, or *reading…*), and it opens again when a read starts. The section has:
 
 | Item | What it is |
 |---|---|
-| **Community** | The SNMP community the device answers to, `public` until you change it. It's shown as dots, kept in memory for this session only and gone when is-alive closes: never saved in settings, Results, the Site report or a Site Bundle. One community serves every device you read this session |
+| **Community** | The SNMP community the device answers to, `public` until you change it. It's shown as dots, kept in memory for this session only and gone when is-alive closes: never saved in settings, Results, the Site report or a Claude Handoff zip. One community serves every device you read this session |
 | **Read** / **Read again** | Read it again with the community as typed (after you change it, say). Greyed out while another device is being read (one at a time) or while the community is empty |
-| **Stop** | While it reads: stop it |
+| **■ Stop** | While it reads: stop it |
 
 It asks with SNMP v2c, then v1 if v2c gets no answer, over UDP 161 (each request waits 2 seconds and is sent twice; the whole read stops after 30 seconds). Answers are taken only from the device's own address and port 161, and only as replies to what was asked. What comes back, in the section and as an **SNMP** run in [Results](#16-results):
 
 | Line | Where it comes from |
 |---|---|
 | **Version** | v2c or v1, whichever it answered |
-| **Name**, **Description**, **Location**, **Contact** | The device's system group (`sysName`, `sysDescr` and so on): what whoever set it up typed in, and its own description, often its model and firmware. **Contact** shows in the section only: it often names a person, with an email or phone number, so it's left out of the Results run, the Site report and the Site Bundle |
+| **Name**, **Description**, **Location**, **Contact** | The device's system group (`sysName`, `sysDescr` and so on): what whoever set it up typed in, and its own description, often its model and firmware. **Contact** shows in the section only: it often names a person, with an email or phone number, so it's left out of the Results run, the Site report and the Claude Handoff |
 | **Object ID**, **Maker** | Its `sysObjectID`, and the maker it names for the common ones (Cisco, HP, Fortinet, SonicWall, Ubiquiti, Synology, Brother and others) |
 | **Agent software** | Instead of **Maker**, when the object ID names software rather than a maker: *Net-SNMP* (an SNMP agent on Linux-based gear, NAS units and appliances), *Broadcom FASTPATH* (switch software several makers build on), *Microsoft's SNMP service* (any Windows computer) or *VMware* (an ESXi host, on someone's server). It says what answered, not who made the box |
 | **Uptime** | How long since its SNMP agent started: usually since it last restarted |
@@ -676,7 +693,7 @@ Readings belong to the open site. Opening another site clears them (the same add
 
 ### Example: what's on the office network?
 
-1. Open **Subnet Sweep**. **Range** already says this computer's subnet, say `192.168.1.0/24`.
+1. Open **Subnet Sweep**. **Ranges** already says this computer's subnet, say `192.168.1.0/24`.
 2. Leave **Mgmt ports** (under **Options**) on **Smart** if you're allowed to port-scan this network, or set **Off** if not, then press **Enter**.
 3. After a few seconds:
 
@@ -707,7 +724,7 @@ How to read it: the gateway and a switch (both Ubiquiti, with SSH open: infrastr
 
 **What it's for:** checking that names turn into the right addresses, seeing any DNS record, spotting when different DNS servers give different answers, and looking up who a domain is registered with.
 
-**DNS records** and **WHOIS registration** at the top of the tab switch between the two. **DNS records** is the lookup described here; **WHOIS registration** is [below](#whois-registration).
+**DNS records** and **WHOIS registration** at the top of the tab switch between the two. **DNS records** is the lookup described here; **WHOIS registration** is [below](#whois-registration). They share the **Name or IP** box: a name typed in one is there when you switch to the other.
 
 ### Controls
 
@@ -724,15 +741,15 @@ How to read it: the gateway and a switch (both Ubiquiti, with SSH open: infrastr
 | **Authoritative** | The domain's own nameserver: what's published, before any caching. Its zone and servers are found through this computer's own DNS server, so an internal name (an AD zone) isn't sent to a public resolver and finds its own internal servers. A name no zone holds says so instead of showing a root server's answer |
 | **Compare all** | All of the above side by side, with a warning wherever answers differ |
 
-The line under the toolbar reminds you what the chosen resolver means. The status row counts the records and how long it took.
+The line under the toolbar reminds you what the chosen resolver means. The status row names what ran (*example.com · MX via Cloudflare 1.1.1.1*), then how many records came back and how long it took; after an error, the error above it says what went wrong instead.
 
 ### WHOIS registration
 
-Type a domain (or an address) and click **Look up** or press **Enter**. is-alive asks IANA's WHOIS server which registry holds it, then asks that registry, and shows its answer with the server's name at the top. If the registry can't be reached, IANA's own answer is shown with the reason. **Copy** and **Save…** keep the text.
+Laid out like every tab: type a domain (or an address) in **Name or IP** and click **▶ Start** or press **Enter**. is-alive asks IANA's WHOIS server which registry holds it, then asks that registry, and shows its answer. The status row names what was looked up and the server that answered (*example.com · answered by whois.verisign-grs.com*), with **Copy** and **Save…** on the right. If the registry can't be reached, IANA's own answer is shown, with an amber line above saying which registry didn't answer and why.
 
 - WHOIS needs outbound TCP port 43, which some office and guest networks block.
 - Registries often hide contact details, and some no longer answer WHOIS at all.
-- Each server gets 8 seconds a read and 20 seconds in all, and an answer over 256 KiB is refused. **■ Stop** (beside the spinner) lets go of a lookup at once. The answer is shown without control or right-to-left characters, which could hide or rearrange what's on screen.
+- Each server gets 8 seconds a read and 20 seconds in all, and an answer over 256 KiB is refused. **■ Stop** (or Esc) lets go of a lookup at once; the status row then says *Stopped*. The answer is shown without control or right-to-left characters, which could hide or rearrange what's on screen.
 
 ### Example 1: where does a domain's email go?
 
@@ -764,7 +781,7 @@ Big websites behind CDNs (Google, Microsoft, Cloudflare) legitimately answer dif
 
 ---
 
-## 9. Advanced (mail and domain health)
+## 9. Domain Health (mail and domain)
 
 **What it's for:** checking a domain's email and DNS setup the way the rest of the internet sees it: whether mail gets delivered, whether others can send mail pretending to be the domain, and whether anything is broken or about to expire.
 
@@ -855,11 +872,11 @@ The status row counts fail, warn and pass. Each row shows its worst finding; cli
 | `.wri` | SonicWall tech support report | Yes |
 | `.json` | Meraki MX configuration saved from the Dashboard API (see below) | No: Claude Handoff and JSON only |
 | `.dc.html`, or a zip holding one | A map made by Claude's `/mapnetwork` | Yes: it becomes the map |
-| `.json` | A saved map (the Map's **Export JSON…**, yours or a colleague's) | Opens on the Map as a saved map, keeping its date |
+| `.json` | A saved map (a saved map tab's **Save JSON…**, yours or a colleague's) | Opens on the Map as a saved map, keeping its date |
 
-Open them with **Open file…** (pick several at once if you like), from the Map (**More › Open…**, the same file dialog), by dropping them on the window (see [Dropping files](#dropping-files)), or with **Open with → is-alive**. Opening from Config Export keeps you here; a saved map opens on the Map. 🔒 Everything happens on this computer: nothing is uploaded.
+Open them with **Open files…** (pick several at once if you like), from the Map (**More › Open…**, the same file dialog), by dropping them on the window (see [Dropping files](#dropping-files)), or with **Open with → is-alive**. Opening from Config Export keeps you here; a saved map opens on the Map. 🔒 Everything happens on this computer: nothing is uploaded.
 
-**While a file is being read** its name shows beside **Open file…** with a spinner. Files opened or dropped meanwhile wait their turn and are read right after, as are example maps picked on the Map.
+**While a file is being read** its name shows beside **Open files…** with a spinner. Files opened or dropped meanwhile wait their turn and are read right after, as are example maps picked on the Map.
 
 **A Claude Handoff zip** (`<site>.bundle.zip`) is made for Claude, not read back: opened here it says *that's a Claude Handoff zip*, and to open the backups and exports it was made from, or the map Claude made from it. A bundle you saved Claude's `.dc.html` map into opens as that map.
 
@@ -869,12 +886,14 @@ Open everything the visit has, even several of one kind: a client with two sites
 
 | Control | What it does |
 |---|---|
-| **Open file…** | Pick one or more files. It works while another file is being read: what you pick is read after it |
+| **Open files…** | Pick one or more files. It works while another file is being read: what you pick is read after it |
 | **Client names** | What becomes of device names, which are often people's. In a UniFi backup, whether its client list (every device that has connected) goes into the JSON and onto the Map: **none** (default here), **anonymized** (MAC, vendor and switch port kept, names replaced by tokens like `client-1a2b3c4d`), or **full** (real device names). In a Meraki export's **Save JSON…**, the names of DHCP reservations for phones, laptops and PCs: left out (**none**), the same kind of token, made from the MAC (**anonymized**), or kept (**full**); reservations for network gear, NAS, printers and cameras keep their names. Your choice is remembered, for every site, and the backups open now are read again with it |
-| **The sub-tabs** | One per file, named *kind · file name*. The file opened last is shown; past six, the oldest fold into an **n more** menu |
+| **The sub-tabs** | One per file, named *kind · file name*. The file opened last is shown; past six, the oldest fold into an **n more** menu. The `/mapnetwork` map the Map draws has an *on the Map* tag; a sub-tab's hover says whether its file is drawn |
+| **Show on Map** | Go to the Map. On a `/mapnetwork` map that isn't drawn, it draws that one instead of the other. Greyed for a Meraki config, which the Map doesn't draw |
+| **Claude Handoff…** | Open the [Claude Handoff](#19-claude-handoff) at its **Configs** step, where this file is already ticked |
+| **Close** | Close this file; it stays on disk |
+| **Copy** | Copy the summary (right of the headline) |
 | **Save JSON…** | Save the sanitized JSON: `<name>.unifidump.json`, `.sonicwall.json`, `.meraki.json` or `.mapnetwork.json` |
-| **Copy** | Copy the summary |
-| **Clear** | Close this file |
 
 **The summary** under the buttons lists what was read: the layers unpacked, what was kept and how many of each, what was left behind, and every secret field removed. Check it before sharing the JSON. A line such as *🔑 12 secrets from this file hidden in Notes* means those values (Wi-Fi passwords, VPN keys) are held in memory so [Notes](#12-notes) can hide them if they're ever typed or pasted there.
 
@@ -900,7 +919,7 @@ A visit can cover more than one controller or firewall. Open them all, together 
 | Several UniFi backups | Every controller's devices and clients on one map. A device or client in two backups (one controller's backups from two days) is drawn once, as the backup opened later has it. Each controller's sites keep their own box; two sites of one name (both *Default*) take the part of their backup's file name that differs: *Default (north)* and *Default (south)* | A file each: `unifi.unifidump.json`, then `unifi-2.unifidump.json` and so on |
 | Several SonicWall exports or reports | Each firewall is a gateway of its own under the internet, with what it heard. A settings export and a report of the same firewall are one card | `sonicwall.json`, `sonicwall-2.json`, … |
 | Several Meraki exports | Not on the Map (Meraki configs aren't drawn) | `meraki.json`, `meraki-2.json`, … |
-| Several `/mapnetwork` maps | The one opened last is the map | The one opened last |
+| Several `/mapnetwork` maps | The one opened last is the map; its sub-tab says *on the Map*. **Show on Map** on another draws that one instead | The one opened last |
 
 Opening a file again moves it to the end of the sub-tabs, so it counts as opened last.
 
@@ -972,11 +991,11 @@ A switch the map marks *inferred* or *scan-only* never wins over a confirmed one
 
 So a copier that leaves telnet open is a printer, not a network device, and an HP-range Poly phone with its own page is a phone, not an HP PC.
 
-A map with nothing to show says what it's built from (and that Meraki configs aren't drawn: they go into the Claude Handoff for Claude), and offers **Scan this network** (a sweep of this computer's subnet that fills the map as devices answer), **Open a backup or map…**, and links to the two example maps and a blank one.
+A map with nothing to show says what it's built from (and that Meraki configs aren't drawn: they go into the Claude Handoff for Claude), and offers **Sweep this network** (a sweep of this computer's subnet that fills the map as devices answer), **Open files…**, and links to the two example maps and a blank one.
 
 ### Opening files on the Map
 
-**Open a backup or map…** on the empty map, **More › Open…** and the saved maps bar's **Open…** all show the same file dialog as Config Export's **Open file…**, with every kind it reads: UniFi backups, SonicWall exports and reports, Meraki configs, `/mapnetwork` maps (`.dc.html`, or a zip holding one) and saved maps (`.json`). Pick several at once if you like. You stay on the Map:
+**Open files…** on the empty map and in the saved maps bar, and **More › Open…**, all show the same file dialog as Config Export's **Open files…**, with every kind it reads: UniFi backups, SonicWall exports and reports, Meraki configs, `/mapnetwork` maps (`.dc.html`, or a zip holding one) and saved maps (`.json`). Pick several at once if you like. You stay on the Map:
 
 - **Backups, exports and `/mapnetwork` maps** are read by [Config Export](#10-config-export) (they get its sub-tabs too) and the live map redraws with them. While a file is read, *Reading …* and its name show under the toolbar.
 - **A saved map** opens as a saved map (see *Undo and saved maps*, below). One of this site's own saved maps shows its tab rather than a second copy.
@@ -1002,26 +1021,29 @@ Nothing sits above the map: its controls float over its top edge, so the map has
 | Control | What it does |
 |---|---|
 | **Find** | Find a card by name, IP, MAC, vendor or its note; **Enter** selects the first match |
-| **Sites / Cluster / Tree / Zones** | The layout (below); your choice is remembered. On a laptop-sized window (under about 1360 points wide), or with Layers open, they fold into one drop-down, so the toolbar fits beside a card's inspector and doesn't change when you pick one |
-| **Scan** | Sweep this computer's subnet again and update the map as devices answer |
+| **Sites / Cluster / Tree / Zones** | The layout (below); your choice is remembered. Under about 1560 points wide (about 1360 with the nav folded to a rail), or with Layers open, they fold into one drop-down, so the toolbar fits beside a card's inspector and doesn't change when you pick one |
+| **Sweep** | Sweep this computer's subnet again and update the map as devices answer |
 | **↩ / ↪** | Undo or redo your last change to the map; the tooltip says what (*Undo: move 3 cards*) |
-| **⚠ 2 high · 4 med** | The map's findings, worst first: click to open them in **Layers** (below). Only there when the map has findings |
+| **⚠ 2 high · 4 med** | The map's findings, worst first: click to open **Layers** (below) at its **ACTION ITEMS**; click again to close it. Only there when the map has findings |
 | **More ▾** | Everything used less often (below) |
 | **Layers** (top right) | The panel of sites, roles and findings (below). Beside an open inspector on a laptop-sized window, **Layers** and **Legend** are in **More** instead, so the toolbar stays on one row; on the smallest windows **Scan** joins them there |
 | **Legend** (top right) | Show or hide the map's legend (below); also **L**, or the background's right-click menu. Off until you turn it on; your choice is remembered |
 | **Export ▾** (top right) | Save the map as it's laid out now (cards where you dragged them, collapsed sites as one card). The file is named after the map. **/mapnetwork map (.dc.html)**: the map as a `/mapnetwork` page, the one Claude makes: it opens in any browser, goes in the next [Claude Handoff](#19-claude-handoff) for Claude to update, and opens back on this Map. It keeps the sites, zones, uplinks and ports, findings and card notes, and every card of a collapsed site (the page holds them all, not the site's one card); clients only when the map draws them, and no more than 120 cards in all. Past 120 the clients go first, then the cards furthest from the internet, so every card kept keeps its uplink; a message and the page's subtitle say how many of each were left out. A plan or a training map says so first in the subtitle, its hand-drawn cards carry a *drawn* chip and their links are dashed, and opened back here they're drawn cards again. **SVG image**: a picture with the legend (when shown) and the findings under it, sharp at any size. **PNG image**: the same picture at **1×** or **2×**, on the theme's background or on white. **draw.io diagram**: opens in diagrams.net to keep editing, with site boxes as containers and each card's IP, MAC and vendor under *Edit Data*; diagrams.net can also save it as Visio (.vsdx). **Mermaid flowchart**: text that GitHub, GitLab, Azure DevOps, Notion and Obsidian draw in Markdown. **Graphviz DOT**: `dot` lays it out again, `neato -n2` keeps the map's layout. **CSV inventory**: one row per card (name, role, IP, MAC, vendor, site, uplink, port, flags, findings, note) for a spreadsheet. A card's note goes along, redacted: on hover in SVG, draw.io and DOT, in its own CSV column (Mermaid leaves it out). On a laptop-sized window, or with Layers open, it's in **More** instead |
 
-**More ▾** holds:
+**More ▾** holds, in groups:
 
 | Item | What it does |
 |---|---|
+| **Layers**, **Legend**, **Sweep** | Only on the smallest windows, where they don't fit on the toolbar (see above) |
 | **Open…** | Open backups, exports, `/mapnetwork` maps or saved maps; you stay on the Map, which redraws (see *Opening files on the Map*, above). Also on an empty map |
+| **Export** ▸ | On a laptop-sized window, or with Layers open: the formats of **Export ▾** (above) |
+| **Saved maps** | Show or hide the saved maps bar (below), to open a saved map or go back to Live |
 | **Clients: …** ▸ | End devices, drawn as small tiles. **Off** (none), **Some** (the live map's level until you pick another): up to 10 under each switch or AP (fewer on a big map), the rest folded into a **+N more** card; **More**: up to 30, on a map of up to 400 cards; **All**: every client its own card. The live map keeps your choice from one start to the next; a saved map keeps the one it was saved with. Named devices, servers, printers, cameras and phones, and anything with a warning, come first. A **+N** chip on a card shows its next 8 clients (Shift+click: all of them), at any level; **−** hides them again. The card stays where it is, so the next click on the same spot shows the next 8. The inspector of a switch or AP (or of its **+N more** card) has them as buttons |
+| **Links** ▸ | Which lines the map draws (see *Links*, below); the same as the background's right-click menu |
 | **Re-layout** | (After you've dragged cards or boxes) Put every card and box back where the layout had it |
 | **Reload** | Read the map's files from disk again and rebuild, keeping selections and pins |
 | **Compare** ▸ | On the live map: what changed since a saved map of this site, or of another site (**Other sites ›**; see *Compare with the last visit*, below) |
 | **Examples** ▸ | Open one of two fictional sites; **Home**, a fictional house (ISP modem, Wi-Fi router, a mesh node, a switch behind the TV) with dashed links that are inferred, and the issues a home usually has (double NAT, a port forwarded to the NAS, a default password, IoT on the family network); or **Blank map** (the Internet and one gateway at one site, nothing else: a start for a map drawn by hand, or a small map to try things on), or **Close the example** |
-| **Saved maps** | Show or hide the saved maps bar (below), to open a saved map or go back to Live |
 | **Copy findings** | The findings as text, worst first, for a ticket |
 | **Clear map…** | On the live map: asks, then closes the configs opened in Config Export and forgets the sweep's results, and the live map starts over. Saved maps, the files on disk, your layout, **Clients** choice and card notes are kept, and Notes keeps hiding the configs' secrets. Greyed out while there's nothing to clear |
 
@@ -1040,18 +1062,18 @@ Under the toolbar the map says what it needs to: that it's a plan or a training 
 
 ### Moving around
 
-- **Drag the background** to pan; **scroll** or pinch to zoom; **Save**, the zoom buttons, **Center** and **Fit** sit in the bottom right corner. Beside Layers on a narrow window there may not be room for all of them: **Center** and the **%** go first (the keys still do both), then **−** and **+**, so they never cover Layers.
+- **Drag the background** to pan; **scroll** or pinch to zoom; **Save**, the zoom buttons, **Centre** and **Fit** sit in the bottom right corner. Beside Layers or a card's inspector on a narrow window there may not be room for all of them: **Centre** and the **%** go first (the keys still do both), so **Save** keeps its place beside the row, then **−** and **+**, so they never cover Layers.
 - **Double-click the background** to fit the whole map; **double-click a card** to zoom to it.
 - **A big map opens close enough to read.** A site whose cards would be too narrow for their names if all of it were shown opens at 60%, its gateway at the top and centre, and you pan from there; **Fit** (or **F**, or a double-click on the background) shows the whole of it, however small. A map that fits at 60% or more opens whole.
 - **Panels keep the zoom.** Layers and a card's inspector lie over the map's edges (or, on a wide window, beside it) without zooming it out: the map stays as it was, and a selected card is moved clear of them. **Fit** (or **F**, or a double-click) frames the whole map in the room the open panels leave, and keeps it there as the map grows; with every panel shut, it fills the window again.
-- **Right-click the background** for **Fit**, **Center**, **Clear selection**, **Re-layout**, **Links** (below), **Legend** and **Export** (the same formats).
+- **Right-click the background** for **Fit**, **Centre**, **Clear selection**, **Re-layout**, **Links** (below), **Legend** and **Export** (the same formats).
 - **Drag a card** to move it (dragging one of several selected cards moves them all). Its links follow, and never through another card: nudged a little out of its column, a card stays on the column's line; moved further, its link goes round the cards in the way. Dropped onto other cards' links, it moves them round it the same way.
 - **Drag a box by its title** (a role's box in Zones, a site's in Sites) to move it with its cards; cards you dragged out of it come along too. In Zones the folded **×N** line into it follows it; the way into a moved site's box takes its own route, round the cards in its way. **Re-layout** puts boxes back too.
 - Zoomed out, cards drop detail lines rather than shrinking the text, so names stay readable. Hover a card for its details.
 
 ### The exploded view
 
-**Explode** (bottom right, above the zoom buttons, or **E**) pulls the map apart like an exploded drawing of a machine. Each role gets a plate of its own, stacked from the internet at the top to the clients at the bottom, tilted back so you look down on them from a corner. It is the same map opened up, in whichever layout you picked: press **Explode** or **E** again and every card goes back where it was.
+**Flat | Exploded | 3D** (bottom right, above the zoom buttons) picks how the map is drawn. **Exploded** (or **E**) pulls the map apart like an exploded drawing of a machine. Each role gets a plate of its own, stacked from the internet at the top to the clients at the bottom, tilted back so you look down on them from a corner. It is the same map opened up, in whichever layout you picked: pick **Flat** or press **E** again and every card goes back where it was.
 
 | On screen | What it is |
 |---|---|
@@ -1060,12 +1082,12 @@ Under the toolbar the map says what it needs to: that it's a plan or a training 
 | **A line** | From each uplink straight down to the plate its cards sit on, then across that plate to each of them. Cards under one uplink share the way down |
 | **A small ring** | Where a line from the plate above lands |
 
-While the map is opened up, a row of controls sits beside **Explode**:
+While the map is opened up, a row of controls sits beside **Flat | Exploded | 3D**:
 
 | Control | What it does |
 |---|---|
 | **⟲ / ⟳** | Turn the view an eighth of a turn left or right (also **[** and **]**). **Alt+drag** on the map turns it freely, the near side following your hand |
-| **Explode** slider | How far the plates are pulled apart. All the way left is the flat map, and leaves the view |
+| **Spread** slider | How far the plates are pulled apart. All the way left is the flat map, and leaves the view |
 | **Split** slider | Pulls each branch of the network away from the others, onto plates of its own: a switch and everything under it, or each site's firewall and its network. The branches are the ones under the first card the tree forks at |
 
 Everything else works as on the flat map: click a card for its inspector and its lit path to the internet (the rest dims), **Ctrl+click** to add cards, right-click for the menu, search, **Layers**, the legend, **Fit** and the zoom buttons. Opening the view shows the whole map; on a big site that is small, so zoom in on the plate you want. **Esc** lets go of the selected cards, and pressed again with none selected goes back to the flat map.
@@ -1084,7 +1106,7 @@ With **Animate** off the view opens, turns and closes at once.
 
 #### 3D
 
-**3D** (beside **Explode**, or **3**) turns the opened-up map into a thing in space, seen from a point: nearer cards are drawn bigger and farther ones smaller, each plate floats above the next, and you can look at it from any side and any height. From the flat map it opens the map up first. Press **3D** or **3** again for the exploded drawing; **Explode**, **E** or **Esc** (with nothing selected) for the flat map.
+**3D** (the last of **Flat | Exploded | 3D**, or **3**) turns the opened-up map into a thing in space, seen from a point: nearer cards are drawn bigger and farther ones smaller, each plate floats above the next, and you can look at it from any side and any height. From the flat map it opens the map up first. Pick **Exploded** (or press **3** again) for the exploded drawing; **Flat**, **E** or **Esc** (with nothing selected) for the flat map.
 
 | On screen | What it is |
 |---|---|
@@ -1101,7 +1123,7 @@ With **Animate** off the view opens, turns and closes at once.
 | Turn it a step | **⟲ / ⟳**, or **[** and **]** |
 | Let it turn by itself | **Spin**, in the row of controls: once round in about 40 seconds. It holds still once the map has been left alone for half a minute, and needs **Animate** on |
 
-Selecting, the inspector, lit paths, search, **Layers**, **Explode** and **Split** work as in the exploded view. A saved map keeps 3D and the height you looked from. **Export ▾ › SVG** and **PNG** save the exploded drawing from the same side, since a picture's cards are all one size.
+Selecting, the inspector, lit paths, search, **Layers**, **Spread** and **Split** work as in the exploded view. A saved map keeps 3D and the height you looked from. **Export ▾ › SVG** and **PNG** save the exploded drawing from the same side, since a picture's cards are all one size.
 
 ### Boxes
 
@@ -1109,7 +1131,7 @@ In **Zones** each role has a box (*Switches*, *Access points*, *Servers / NAS*, 
 
 - **Click a role box's title** to select all its cards (**Ctrl+click** or **Shift+click** adds them to the selection). A box whose cards are all selected is outlined. A site box's title folds the site instead, as before.
 - **Drag the title** to move the box (see *Moving around*). A move is one undo step (*Undo: move the Clients box*) and is kept in saved maps.
-- **Right-click the title, or the box's empty background,** for **Select its N cards**, **Add its N cards to the selection**, **Put back in the layout** (cards you dragged), **Collapse** or **Expand** its site (in Sites), **Put the box back** (once it's been moved), **Move group** (left, right, up or down a step; drag the title to place it freely) and **Copy group name**, then the map's own items: **Fit**, **Center**, **Clear selection**, **Re-layout**, **Links**, **Legend** and **Export**. Boxes cover most of the map in Zones and Sites, so those stay a right-click away.
+- **Right-click the title, or the box's empty background,** for **Select its N cards**, **Add its N cards to the selection**, **Put back in the layout** (cards you dragged), **Collapse** or **Expand** its site (in Sites), **Put the box back** (once it's been moved), **Move group** (left, right, up or down a step; drag the title to place it freely) and **Copy group name**, then the map's own items: **Fit**, **Centre**, **Clear selection**, **Re-layout**, **Links**, **Legend** and **Export**. Boxes cover most of the map in Zones and Sites, so those stay a right-click away.
 
 ### Links
 
@@ -1132,7 +1154,7 @@ The **Legend** panel in the bottom left corner says what everything on the map m
 - **Links:** the internet uplink, wired (solid, in the colour of the card it leads to), wireless (dashed), inferred (grey dots: placed by a sweep, not shown by the data), links folded into one line into a box (**×N**), and how a selected card's path lights up.
 - **Boxes:** site boxes (Sites) or role boxes (Zones).
 
-Each swatch is drawn exactly as the map draws it. Hover an entry for a word on it. **×** hides the legend; **Legend** at the top right, **L** (when no text box has the keyboard) or **Legend** in the background's right-click menu brings it back. **Fit** keeps the map clear of it, above it or beside it, and on a small window it wraps into columns or scrolls. **Export ▾** puts the same legend under the map in an **SVG** or **PNG** image while it's shown.
+Each swatch is drawn exactly as the map draws it. Hover an entry for a word on it. **×** hides the legend; **Legend** at the top right, **L** (when no text box has the keyboard) or **Legend** in the background's right-click menu brings it back. **Fit** keeps the map clear of it, above it or beside it. It spreads into columns side by side first, so it covers a low strip of the map rather than a tall block; when there isn't room across, it grows taller, and past that it scrolls. **Export ▾** puts the same legend under the map in an **SVG** or **PNG** image while it's shown.
 
 ### Undo and saved maps
 
@@ -1148,19 +1170,20 @@ Each swatch is drawn exactly as the map draws it. Hover an entry for a word on i
   | A saved map with changes (**•**) | Writes the changes into it |
   | A saved map with no changes | Greyed out: nothing to save |
 
-- **The bar along the bottom** lists them: **Live** (the map from the sweep and the files loaded now), then a tab for each saved map. Click one to open it. A **•** after its name means it has changed since it was saved; closing is-alive then asks first (**Save** writes every changed saved map, with the notes if they need saving too; **Don't save** or **Cancel**), and a map that couldn't be written stays open with its changes. The bar opens by itself once a map is saved; **▾** hides it and **More › Saved maps** shows it again.
-- **Right-click a tab** to **Rename** it, **Update with current** (keep its changes, or replace it with the map showing), **Duplicate**, **Export JSON…** to share it, or **Delete…** it.
-- **Open…** (here, in **More** or in Config Export, or dropping the file on the window) opens a saved map's `.json`, someone else's too, as a new tab; the same dialog opens backups, exports and `/mapnetwork` maps for the live map. A saved map opened from a file keeps the date it was saved (in its tab's tooltip and in **Compare**), so a colleague's map from last month isn't taken for today's visit. It's copied into this site's saved maps; if one already has its name, it gets a number: *HQ visit (2)*.
+- **The bar along the bottom** lists them: **Live** (the map from the sweep and the files loaded now), then a tab for each saved map. Click one to open it. A **•** after its name means it has changed since it was saved; closing is-alive then asks first (**Save** writes every changed saved map, with the notes if they need saving too; **Don't save** or **Cancel**), and a map that couldn't be written stays open with its changes. The bar opens by itself once a map is saved; its **×** hides it and **More › Saved maps** shows it again.
+- **Right-click a tab** to **Rename…** it, **Update with current** (keep its changes, or replace it with the map showing), **Duplicate**, **Save JSON…** to share it, or **Delete…** it.
+- **Open files…** (here, **More › Open…** or Config Export, or dropping the file on the window) opens a saved map's `.json`, someone else's too, as a new tab; the same dialog opens backups, exports and `/mapnetwork` maps for the live map. A saved map opened from a file keeps the date it was saved (in its tab's tooltip and in **Compare**), so a colleague's map from last month isn't taken for today's visit. It's copied into this site's saved maps; if one already has its name, it gets a number: *HQ visit (2)*.
 - **Right-click a tab › What it is** marks it **As found** (what was discovered on a network), a **Plan** (drawn by hand: a network to build) or **Training** (made up for practice). A plan or a training map says so on its tab, under the map's toolbar and under the title of an exported picture or draw.io diagram, so it's never taken for what was found; a map saved from the blank example starts as a plan. A card drawn by hand has a *drawn* chip (*drawn link* when only its link up was), in exported pictures and draw.io diagrams too; a client's tile carries no chips, so hover it or open its inspector. A training map's answer key is never shown, only how many faults it holds (in the tab's tooltip), and a file made for a purpose this version doesn't know isn't opened.
 
-A saved map doesn't change with the files: **Reload** and **Clients** are greyed out on it, while **Scan** goes back to Live and sweeps. Saved maps are kept in the `maps` folder beside the settings, one `.json` file each.
+A saved map doesn't change with the files: **Reload** and **Clients** are greyed out on it, while **Sweep** goes back to Live and sweeps. Saved maps are kept in the `maps` folder beside the settings, one `.json` file each.
 
 ### Compare with the last visit
 
 Back at a site, **More › Compare** (on the live map) lists this site's saved maps, newest first; pick one (the last visit) and the live map shows what changed since. **Other sites ›** lists every other site's saved maps under the site's name: the same network kept as another site (one per visit), or a sister office to set beside this one. The comparison is named with its site (*HQ visit (Acme HQ, October)*).
 
 - **NEW** on a card (green) is a device that wasn't on the saved map; **CHANGED** (amber) is one whose address, open ports or name changed. Zoomed far out, each is a dot on the card's corner.
-- **Since** *date*, at the top of the left panel, lists them: **New**, **Changed** (with what: *IP 10.0.0.5 → 10.0.0.9*, *Newly open: 3389 (rdp)*, *No longer open: 22 (ssh)*, *Name OLD-PC → NEW-PC*) and **Gone**, the devices on the saved map that aren't on the map now. Click a device, or a heading for all of them, to show it on the map. **Copy** puts the list in a ticket or a report; **Stop** takes the marks off.
+- **Since** *date*, at the top of **Layers** (which opens there when the comparison starts), lists them: **New**, **Changed** (with what: *IP 10.0.0.5 → 10.0.0.9*, *Newly open: 3389 (rdp)*, *No longer open: 22 (ssh)*, *Name OLD-PC → NEW-PC*) and **Gone**, the devices on the saved map that aren't on the map now. Click a device, or a heading for all of them, to show it on the map. **Copy** puts the list in a ticket or a report; **Stop comparing** takes the marks off.
+- **A pill** in the map's top right corner, *Since HQ visit ×*, says a comparison is on, with Layers shut too; click it to stop comparing.
 - A selected card's inspector says the same under **Since** *date*.
 
 **How devices are matched:** by MAC first, so a device DHCP moved is the same device with a new IP, not one gone and one new. A device with no MAC (known only by IP, past a router) is matched by IP, then by its card (a /mapnetwork card keeps its id when its address changes). Two devices at one IP with different MACs are one gone and one new. One MAC on several cards (a router's interfaces, a VM host) pairs card for card by address, so nothing reads as moved.
@@ -1168,10 +1191,10 @@ Back at a site, **More › Compare** (on the live map) lists this site's saved m
 **What isn't compared, and why:**
 
 - **Open ports**, for a device whose ports were checked on both maps (a sweep with **Mgmt ports** on **Smart** or **All hosts**). A device **Smart** skipped on either isn't compared, so its ports don't read as *no longer open*.
-- **New clients** (phones, laptops), unless the saved map was saved with **Clients: All**: a map holds only the clients it shows, so one saved with **Some** can't say whether a client is new. Clients gone or changed are still listed, since the live map is compared with every client, whatever **Clients** shows now. To compare clients next time, set **Clients: All** before **+ Save current**.
+- **New clients** (phones, laptops), unless the saved map was saved with **Clients: All**: a map holds only the clients it shows, so one saved with **Some** can't say whether a client is new. Clients gone or changed are still listed, since the live map is compared with every client, whatever **Clients** shows now. To compare clients next time, set **Clients: All** before **Save** (bottom right, or Ctrl+S).
 - Only maps marked **As found** are offered (not a plan or a training map), and not on an example. Opening another site stops the comparison.
 
-**Example: what changed at the office since October?** Sweep (with **Mgmt ports** on), then **More › Compare › HQ visit, October**. *New: DESKTOP-7Q2 · 10.0.0.50* is a PC nobody mentioned; *Changed: File server: Newly open: 3389 (rdp)* is Remote Desktop turned on since; *Gone: Office printer · 10.0.0.30* is a printer that's off or replaced. **Copy** for the visit report, then **+ Save current** to keep today's map for next time.
+**Example: what changed at the office since October?** Sweep (with **Mgmt ports** on), then **More › Compare › HQ visit, October**. *New: DESKTOP-7Q2 · 10.0.0.50* is a PC nobody mentioned; *Changed: File server: Newly open: 3389 (rdp)* is Remote Desktop turned on since; *Gone: Office printer · 10.0.0.30* is a printer that's off or replaced. **Copy** for the visit report, then **Save** (bottom right, or Ctrl+S) to keep today's map for next time.
 
 ### Selecting cards
 
@@ -1197,9 +1220,9 @@ Right-click a card, or click **⋯** at the top of it in the inspector. Under th
 | **Select with everything below it** | This card and every card under it, all the way down |
 | **Add note…** / **Edit note…** / **Remove note** | Write a note on the card, change it or take it off (see *Notes on cards* below). On several selected cards: **Add note to N cards…** puts the same note on each (in place of any they have), and **Remove notes** takes theirs off |
 | **Show 8 more clients** / **Show all N clients** (once some show, **Show the other N clients**) / **Hide** or **Fold clients** | (A switch, AP or firewall with clients not drawn, or its **+N more** card) The same as its **+N** and **−** chips: the next few clients, best first, all of them, or back to what **Clients** shows |
-| **Ping**, **Port Check**, **Traceroute** | (A card with an IP) The inspector's quick check, run on this card: it joins the selection if it wasn't in it (other selected cards stay), and the inspector scrolls to the result under **Results** in its section. Greyed out while that check is still running on it |
+| **Ping**, **Port Check**, **Traceroute** | (A card with an IP) The inspector's quick check, run on this card: it joins the selection if it wasn't in it (other selected cards stay), and the inspector scrolls to the result under **Quick checks** in its section. Greyed out while that check is still running on it |
 | **Open in a tab** ▸ | (A card with an IP) A full Ping, Port Check or Traceroute of its IP in that tab |
-| **Open web admin** | (Firewalls and gateways, switches, access points and other network gear; servers and devices that have a web page: a NAS, ESXi or Proxmox, iDRAC/iLO/IPMI, a backup appliance, a UPS or PDU card, or any with a web port known to be open) Its web page in your browser: `https://` and its IP, or the port its open ports point to |
+| **Web** | (Firewalls and gateways, switches, access points and other network gear; servers and devices that have a web page: a NAS, ESXi or Proxmox, iDRAC/iLO/IPMI, a backup appliance, a UPS or PDU card, or any with a web port known to be open) Its web page in your browser: `https://` and its IP, or the port its open ports point to |
 | **Wake (Wake-on-LAN)** | (A card with a MAC known from a sweep of this network or a backup) A Wake-on-LAN packet to wake a computer that's asleep or switched off. It goes out as a broadcast on the device's network, so it reaches a device on this computer's own network, or further only if the router passes it on (a card inside a range a sweep covered whole also gets that range's broadcast, which only helps if the range is its real subnet and the router forwards directed broadcasts: off by default on most); the device wakes only if Wake-on-LAN is turned on in its BIOS and network card. Ping it a minute later to see it come up. A private (randomized) MAC gets no item: phones and virtual adapters don't wake this way. On several selected cards, **Wake all (N)** wakes each one with a MAC, and one message says how many went out |
 | **Copy name** | The card's name |
 | **Copy IP** / **Copy MAC** | (When it has one) The address, shown on the right of the item |
@@ -1220,15 +1243,14 @@ A card's details open in the [inspector](#how-every-tab-is-laid-out), the same p
 Each selected card gets a section, newest on top. A whole site or role box picked at once can be hundreds of cards: the top 20 get a section, the rest stay lit on the map, and a line at the bottom says how many more are picked.
 
 - **The role and name**, with its address (or what stands for one: *WAN …*, a site's hosts), its zone and tags; **⋯** (the card's right-click menu, see above), the 📌 pin button and **×** at the top.
-- **Ping**, **Port Check**, **Traceroute**: a quick check of this device, right here. The short result (`4/4 replies · avg 0.34 ms · 0% loss`, `Open: 22, 80, 443 · 12 closed`) shows under **Results**, and the inspector scrolls to it; click the check's name (or the arrow beside it) for the details, **⟲** to run again, **■** to stop, **×** to clear, or **Open in tab** for a full run in that tab. Up to three run at once. These spot checks stay with the card but don't go to the Results tab.
+- **Ping**, **Port Check**, **Traceroute**: a quick check of this device, right here (one term for these, here and on the card menu: *quick checks*). The short result (`4/4 replies · avg 0.34 ms · 0% loss`, `Open: 22, 80, 443 · 12 closed`) shows under **Quick checks**, right below the buttons, and the inspector scrolls to it; click the check's name (or the arrow beside it) for the details, **⟲** to run again, **■** to stop, **×** to clear, or **Open in a tab** for a full run in that tab. Up to three run at once. These spot checks stay with the card but don't go to the Results tab.
+- **SNMP** asks this device over SNMP what it is: model, firmware (or software) version, serial, a printer's supplies, the switch port it's on. The reading shows in an **SNMP** section under the buttons (after **Quick checks**) and goes to the Results tab as an **SNMP** run. It's the same read, and the same session-only community, as [Subnet Sweep's](#reading-a-device-over-snmp): a device read in one shows the same in the other.
 - **Web** (when the device has 443, 8443 or 80 open) opens its web page in your browser.
-- **SNMP** asks this device over SNMP what it is: model, firmware (or software) version, serial, a printer's supplies, the switch port it's on. The reading shows in an **SNMP** section under the buttons and goes to the Results tab as an **SNMP** run. It's the same read, and the same session-only community, as [Subnet Sweep's](#reading-a-device-over-snmp): a device read in one shows the same in the other.
 - **SSH** (when port 22 is open) and **RDP** (when 3389 is open) connect to the device in the computer's own client, which asks for the log-in; is-alive stores no passwords. On Windows, SSH opens `ssh` (built into Windows 10 and 11) in a console window that stays open when it ends, so a refused connection can be read; RDP opens Remote Desktop Connection (`mstsc`). On Linux, SSH opens in the desktop's terminal (Konsole, Ptyxis, GNOME Terminal and others); RDP uses Remmina or FreeRDP. A button is left out when the computer has no client for it. Hover one to see what it runs.
 - **Action items:** the card's own warnings and the findings that name it.
 - **Details:** its IP (when the line under its name says something else), MAC and what saw it (sweep, backup, map), then everything the source said about it. Each line shows once. A device that answers the sweep on a second address with the same MAC (an alias, a second IP on one network card) stays one card, and that address's lines start with *Also at 10.0.0.252:*.
 - **Open ports**, each with what it's for (`22 ssh`, `443 https`).
-- **Results:** the quick checks above.
-- **Note:** the note you wrote on it, with **Edit** and **Remove**, and where it's kept (see below); **Add note** starts one.
+- **Note:** the note you wrote on it, with **Edit…** and **Remove**, and where it's kept (see below); **Add note…** starts one. On a card with a note, the note mark beside 📌 at the top brings it into view.
 - **Connections:** its uplink and what hangs off it; click one to show that card, **Ctrl+click** to add it to the selection.
 
 **Copy all details**, **Wake** and the rest are in **⋯**. Every value in the inspector can be selected and copied too: right-click it for **Copy**.
@@ -1237,7 +1259,7 @@ With several cards selected, the inspector's header says how many and offers **T
 
 ### Notes on cards
 
-Write a few lines on a card: where the spare is, who to call before rebooting it, what you changed. **Add note…** on its right-click menu (or ⋯), **Add note** in its inspector, **N** with one card selected, or a double-click on a card's note mark opens the editor in the card's inspector. Up to 2,000 characters, several lines; **Save** (**Ctrl+Enter**) keeps it, **Cancel** (**Esc**) leaves it as it was. Starting a note on another card while one is open saves what you typed first, and so does its card leaving the map (a new sweep, a site folded): the note is there when the card comes back. Several cards selected: **Add note to N cards…** writes one note onto each.
+Write a few lines on a card: where the spare is, who to call before rebooting it, what you changed. **Add note…** on its right-click menu (or ⋯) or in its inspector, **N** with one card selected, or a double-click on a card's note mark opens the editor in the card's inspector. Up to 2,000 characters, several lines; **Save** (**Ctrl+Enter**) keeps it, **Cancel** (**Esc**) leaves it as it was. Starting a note on another card while one is open saves what you typed first, and so does its card leaving the map (a new sweep, a site folded): the note is there when the card comes back. Several cards selected: **Add note to N cards…** writes one note onto each.
 
 A card with a note has a small folded sheet on its top edge, at every zoom, and **Has a note** in the legend. Hovering the card shows the note's first lines; **Search** finds it; **Copy all details** and the exports carry it.
 
@@ -1247,7 +1269,7 @@ A card with a note has a small folded sheet on its top edge, at every zoom, and 
 
 - **A saved map** keeps its notes in its file, like its other changes: **Update with current** saves them. A value redacted later (by hand, or a backup's secret loaded) is redacted in the file at once, as in `notes.md`; a map opened from a file is kept redacted the same way.
 - **An example** keeps them on this computer, with that example. **The blank map** doesn't: it's a start for any site, so its notes last only until is-alive closes or another map starts. Save the map to keep them.
-- **The live map** keeps a card's note on this computer by the device's hardware address: its note comes back on any map that shows that device, and on no other card. When a card's address is another device's after a rebuild (another network, or DHCP moved it), the note leaves that card and stays with its own device. A card with no MAC to go by (known only by IP, a randomized address, a shared one such as a router pair's or a firewall HA pair's, a MAC two cards show, this computer) keeps its note only until is-alive closes or another map starts, and a card known only by IP until another sweep starts; its inspector says so. **+ Save current** keeps them all in a saved map.
+- **The live map** keeps a card's note on this computer by the device's hardware address: its note comes back on any map that shows that device, and on no other card. When a card's address is another device's after a rebuild (another network, or DHCP moved it), the note leaves that card and stays with its own device. A card with no MAC to go by (known only by IP, a randomized address, a shared one such as a router pair's or a firewall HA pair's, a MAC two cards show, this computer) keeps its note only until is-alive closes or another map starts, and a card known only by IP until another sweep starts; its inspector says so. **Save** (bottom right, or Ctrl+S) keeps them all in a saved map.
 
 Notes kept on this computer are in `map-notes.json` beside the settings. The **Claude Handoff** can carry the live map's card notes (*Card notes*, `card-notes.json`; not an example's).
 
@@ -1258,7 +1280,7 @@ Notes kept on this computer are in `map-notes.json` beside the settings. The **C
 - **The map's summary** at the top: what it is and how much it holds.
 - **Sites:** each site with a ▾/▸ toggle to collapse or expand it; **Collapse all**, **Expand all**; click a site's name to select its cards and bring it into view. You can also click a site's title on the map.
 - **Roles** with counts; click one to fade those cards out.
-- **Action items** (the findings), worst first; click one to select the devices it's about.
+- **Action items** (the findings), worst first, each marked **high**, **med** or **low**; click one to select the devices it's about. The findings chip in the toolbar opens Layers here.
 
 **Findings** come only from evidence: telnet open, FTP open, management only over plain HTTP, an address answering from two MACs (a duplicate IP), devices on a self-assigned 169.254.x.x address (DHCP didn't answer them: check the DHCP server or scope and the switch port), a client on the address of the gateway, a switch, an access point, a server or other network gear (an address clash, naming both; high on the gateway's), firewall management allowed on a WAN interface, unidentified uplinks, end-of-life models, mixed firmware on one model, devices in the swept range that didn't answer, and more. **More › Copy findings** puts them in a ticket.
 
@@ -1285,7 +1307,7 @@ The WAN findings need this computer at the site: a sweep that found the firewall
 
 **The accuracy note.** A map built from a sweep and configs is a quick picture, not a survey: a note under the toolbar says so and offers **Claude Handoff…**: make one and Claude draws an accurate map from everything the visit found (the skills that draw it come inside the zip). **Don't show again** hides it for good; **Settings → Show the accuracy note** brings it back.
 
-**Updating.** The map rebuilds by itself as a sweep finds devices and when a file is loaded in Config Export. Rebuilds keep pins, selections, moved cards and spot-check results. A pinned card that's no longer in the data stays, drawn in red with a dashed outline and marked *Not in the latest data*, so you can check it before unpinning it.
+**Updating.** The map rebuilds by itself as a sweep finds devices and when a file is loaded in Config Export. Rebuilds keep pins, selections, moved cards and quick-check results. A pinned card that's no longer in the data stays, drawn in red with a dashed outline and marked *Not in the latest data*, so you can check it before unpinning it.
 
 ---
 
@@ -1298,7 +1320,7 @@ The WAN findings need this computer at the site: a sweep that found the firewall
 Everything is in one row above the notes:
 
 - **Outline** shows or hides the outline on the left (below). It's open on a window 1440 points wide or more, and folded on a smaller one until you open it.
-- **Edit / Split / Preview**: the editor only (default), the editor and the formatted preview side by side, or the preview only. In Split, drag the divider (double-click it for half and half). The preview uses the app's own font, as the Site report and a saved web page do; code stays monospace.
+- **Edit / Split / Preview**: the editor only (default), the editor and the formatted preview side by side, or the preview only. In Split, drag the divider (double-click it for half and half). Split needs a window 1100 points wide or more (and room beside the outline): on a smaller one it's greyed, and Notes shows Edit until the window is wide enough again. The preview uses the app's own font, as the Site report and a saved web page do; code stays monospace.
 - **B**, ***I*** and **</>** (code) format the selection (**Ctrl+B**, **Ctrl+I**, **Ctrl+E**). **H ▾** makes the line a heading, level 1 to 3, or plain text again (**Ctrl+Alt+1**, **2**, **3**, **0**). **•** starts a bullet and **☐** a task box you can tick in the preview.
 - **Insert ▾** holds the rest:
   - **Time**: the date and time with the time zone and where this computer's clock syncs from (useful when comparing with device logs).
@@ -1309,7 +1331,7 @@ Everything is in one row above the notes:
   - **Numbered list**, **Quote**, **Strikethrough** and **Horizontal rule**.
 - **☺** opens the emoji menu, grouped into Status, People, Notes and Tech (a server rack, Wi-Fi, network, firewall, printer, camera, disk and more). Hover an emoji to see what it's for and its shortcode (`:white_check_mark:`, `:fire:`, `:wireless:`); typing the shortcode works too, and Preview draws it as the emoji. The server rack is the file cabinet emoji (🗄, `:file_cabinet:`): Unicode has no server, so other apps show a cabinet.
 - **Redact** (see *Redaction* below).
-- On the right: when the notes were last saved (or **Not saved** with **Save**, with Autosave off), how much is redacted (*🔑 2 redacted*: click it to highlight them in the editor or stop), and **File ▾** (below).
+- On the right: when the notes were last saved (or **Not saved** with **Save**, with Autosave off), how much is redacted (*🔑 2 redacted*: click it to highlight them in the editor or stop), and **File ▾** (below). When the row has no room for them, they move to a row of their own under it.
 - **Undo** and **redo**: **Ctrl+Z** and **Ctrl+Y** (or **Ctrl+Shift+Z**).
 - **Lists continue**: press **Enter** at the end of a list item and the next one starts; Enter on an empty item ends the list.
 - **The font and size** are in [Settings](#17-settings-and-themes) under **Notes**: Sans, Mono, and the log-friendly monospace fonts this computer already has; 8 to 32 points.
@@ -1339,7 +1361,8 @@ Everything is in one row above the notes:
 |---|---|
 | **Save** (**Ctrl+S**) | With Autosave off: save the notes now |
 | **Save as Markdown… / plain text… / web page…** | Save a copy, redacted, dated `notes-<date>`: **Markdown** as written (**Ctrl+Shift+S**); **plain text** with the marks taken out, headings underlined and tables lined up, for a ticket or an email; **web page** formatted, photos included, to send or to print as PDF from the browser. Nothing in the notes becomes code in the page: every character is escaped, and only `http`, `https` and `mailto` links stay links |
-| **Copy** | Copy the notes, redacted |
+| **Copy** | Copy the notes, redacted, each photo as its *Photo N* marker: for a ticket or a chat |
+| **Copy with photos** | When the notes have photos: copy them redacted, as Markdown with each photo in full (much longer) |
 | **Raw copy** | Copy them exactly as written, secrets included (click twice) |
 | **Open…** (**Ctrl+O**) | Open notes (`.md` or `.txt`, up to 5 MB): **Replace the notes** with them, **Add at the end**, or **Read only**. Add a photo (below). Or open a config file or log in a read-only tab beside Notes, with line numbers. A file opened to read is never saved, redacted or bundled |
 | **Autosave** | On or off (below) |
@@ -1351,10 +1374,10 @@ Everything is in one row above the notes:
 
 ### Photos
 
-**Insert ▾ › Photo or file…** (or **File ▾ › Open…**, **Ctrl+O**, or dropping it on the Notes tab) takes a photo (PNG, JPEG or WebP, up to 20 MB): a rack, a label, a patch panel. It's added at the end of the notes, and Notes switches to **Preview** to show it. The photo is shrunk to fit 1600 × 1200 and saved as JPEG, which leaves out its metadata (camera, place, time) and keeps a photo to a few hundred KB, and it's kept inside the notes: autosave, **Copy**, **Save as** (Markdown and the web page; plain text says *[Photo]*) and the Claude Handoff carry it along. Photos don't count against the notes' 1,000,000 characters of text; they have 32 MB of their own (dozens of photos), and one that would go past it is refused with a message saying so. Notes from before keep their PNG photos.
+**Insert ▾ › Photo or file…** (or **File ▾ › Open…**, **Ctrl+O**, or dropping it on the Notes tab) takes a photo (PNG, JPEG or WebP, up to 20 MB): a rack, a label, a patch panel. It's added at the end of the notes, and Notes shows it: from Edit it switches to **Split** (or **Preview** on a window too small for Split); in Split or Preview it stays. The photo is shrunk to fit 1600 × 1200 and saved as JPEG, which leaves out its metadata (camera, place, time) and keeps a photo to a few hundred KB, and it's kept inside the notes: autosave, **Copy with photos**, **Save as** (Markdown and the web page; plain text says *[Photo]*) and the Claude Handoff carry it along. **Copy** gives its *Photo N* marker instead. Photos don't count against the notes' 1,000,000 characters of text; they have 32 MB of their own (dozens of photos), and one that would go past it is refused with a message saying so. Notes from before keep their PNG photos.
 
 - In the editor a photo is one short line, `![Photo 1](attachment:is-alive-photo-1)`. Move the line to move the photo; delete it to take the photo out. **Split** and **Preview** draw the picture.
-- Saved and copied Markdown holds the picture itself (a `data:image/png` link). Most Markdown viewers show it; some block pictures of this kind.
+- Saved Markdown, and **Copy with photos**, hold the picture itself (a `data:image/png` link). Most Markdown viewers show it; some block pictures of this kind.
 - A photo that would take the notes past their size limit is refused.
 - **Photos aren't redacted.** Check what's in the picture (names, screens, labels with passwords) before you share the notes.
 
@@ -1365,7 +1388,7 @@ Notes never get scanned and mangled: only what you mark, and the secrets of the 
 - **By hand:** select a password (or anything private) and click **Redact** (**Ctrl+R**). It's hidden there and everywhere else it appears, as a `[🔑 REDACTED: …]` marker. With the cursor on a redacted value, the button becomes **Unredact**. **By hand (n)** in the outline lists them, with × to undo.
 - **From configs:** every password, pre-shared key and secret that Config Export removed from a loaded backup or export is held in memory and hidden wherever it appears in Notes, so the staff Wi-Fi password can't slip into a note you send. They stay hidden until is-alive closes, even after the file is closed or the map cleared.
 
-Autosave, **Copy**, **Save as** and the Claude Handoff all get the redacted text. Only **Raw copy** gives the original.
+Autosave, **Copy**, **Save as** and the Claude Handoff all get the redacted text. Only **Raw copy** gives the original, and only until is-alive closes: what's saved holds the marker, so after a restart what you redacted by hand is gone (hover **Redact** or *🔑 n redacted* for the same reminder).
 
 Right-click in the editor for Cut, Copy, Paste, Select all, Redact/Unredact and the formatting. In **Split** and **Preview**, the formatted text can be selected: right-click it for **Copy selected text** (when you right-click what you selected) or **Copy all** (the notes as Markdown, with what's redacted kept redacted and each photo as its marker).
 
@@ -1396,13 +1419,14 @@ Select `Sunny-Harbor-2026` and press **Ctrl+R**: the line becomes `Guest Wi-Fi p
 
 | Control | What it does |
 |---|---|
-| **Server** | **Download a file** (default): Cloudflare's 25 MB test file, or any large file's direct link. **speed.cloudflare.com**: Cloudflare's full test, download and upload, and it names the data centre and ISP. **Upload to a URL**: posts data to a server that accepts and discards it, such as your own or a LibreSpeed server's `…/backend/empty.php` |
-| **Servers ▾** | Next to the URL for **Download a file** and **Upload to a URL**: free public test servers by region (US East, Central, West, Canada, Europe) from Cloudflare, Hetzner, Vultr, OVH, ThinkBroadband and LibreSpeed hosts. Picking one fills in the URL; the one in use is highlighted, and hovering **Servers** names it |
+| **Server** | **Cloudflare / Download / Upload**, with **▶ Start** right after it (Start stays put whichever you pick; hover each choice for its full name). **Download** (default) downloads a file: Cloudflare's 25 MB test file, or any large file's direct link. **Cloudflare** is Cloudflare's full test (speed.cloudflare.com), download and upload, and it names the data centre and ISP. **Upload** posts data to a URL that accepts and discards it, such as your own server or a LibreSpeed server's `…/backend/empty.php` |
+| **The link** | (Download and Upload) The file's or upload URL's address, after **▶ Start**, or on a row of its own under the choice on a narrow window. Enter in it starts the test |
+| **Servers ▾** | Beside the link: free public test servers by region (US East, Central, West, Canada, Europe) from Cloudflare, Hetzner, Vultr, OVH, ThinkBroadband and LibreSpeed hosts. Picking one fills in the link; the one in use is highlighted, and hovering **Servers ▾** names it |
 | **Duration** | Seconds per direction (5–60, default 10) |
 | **Streams** | Parallel connections (1–16, default 4; 4 suits most lines) |
 | **Download / Upload** | Which directions to test (a file can only be downloaded; an upload URL only uploaded) |
 
-A test runs in three phases: 40 latency probes with the line idle, then the download, then the upload, measuring latency the whole time. The first part of each transfer (1 to 3 seconds of the connection getting up to speed) is left out of the result. When **Download a file** or **Upload to a URL** is used, latency is measured to `1.1.1.1`, so it reads your line rather than the path to that server.
+A test runs in three phases: 40 latency probes with the line idle, then the download, then the upload, measuring latency the whole time. The first part of each transfer (1 to 3 seconds of the connection getting up to speed) is left out of the result. With **Download** or **Upload**, latency is measured to `1.1.1.1`, so it reads your line rather than the path to that server.
 
 **The test fills the line while it runs.** On a gigabit line that's over 1 GB each way: mind metered or mobile connections, and warn anyone on a call.
 
@@ -1417,7 +1441,7 @@ A test runs in three phases: 40 latency probes with the line idle, then the down
 | **VoIP MOS** | A call-quality score from latency, jitter and loss (simplified ITU-T G.107 E-model): 4.34+ Excellent, 4.03 Good, 3.6 Fair, 3.1 Poor, below that Bad | 4.0 or more |
 | **Bufferbloat** | How much latency rises under load, graded A+ to F (below) | A or A+ |
 
-The table under the graphs gives every figure per phase (Idle, Download, Upload), with **Added** (latency added under load) and **MOS**. Below it, the findings say in plain words what's over target.
+A line above the figures says where the test ran (with **Cloudflare**, the data centre and the ISP) and how latency was measured (*latency by ICMP to 1.1.1.1*). The table under the graphs gives every figure per phase (Idle, Download, Upload), with **Added** (latency added under load) and **MOS**. Below it, the findings say in plain words what's over target.
 
 ### Bufferbloat grades
 
@@ -1447,7 +1471,7 @@ Reading it: the line is fast, and calls are fine while it's quiet. The moment so
 
 ### Common problems
 
-- **A direction fails with a 403, or the test is blocked** (an upload the server refused every time is a failure with the server's answer, not a speed): web filters (SonicWall Content Filtering, DNS filtering) often block speed test sites, and Cloudflare limits back-to-back tests. Try **Download a file** with a nearby server from **Servers**, or wait a minute.
+- **A direction fails with a 403, or the test is blocked** (an upload the server refused every time is a failure with the server's answer, not a speed): web filters (SonicWall Content Filtering, DNS filtering) often block speed test sites, and Cloudflare limits back-to-back tests. Pick **Download** and another nearby server from **Servers ▾**, or wait a minute.
 - **"ICMP got no replies, so latency was measured with TCP connects to port 443"**: ping is blocked on the way; the test carried on with TCP, where loss is less reliable.
 - **"IPv6 to … didn't connect, so the test ran over IPv4"**: this network's IPv6 looks broken: it hands out IPv6 addresses but can't route IPv6. Worth fixing (devices will be slow to connect elsewhere too), and the test carries on over IPv4.
 - **A link to a download page rather than the file**: the test says so. Use the file's direct link.
@@ -1464,12 +1488,14 @@ Reading it: the line is fast, and calls are fine while it's quiet. The moment so
 
 | Control | What it does |
 |---|---|
-| **Subnet** | A block (`10.0.0.0/22`), an address with a netmask (`10.0.0.5 255.255.252.0`) or an ACL wildcard (`10.0.0.5 0.0.3.255`), an IPv6 block (`2001:db8::/48`), or a range (`10.0.0.5-10.0.1.20`). It starts with this computer's subnet |
+| **Subnet** | A block (`10.0.0.0/22`), an address with a netmask (`10.0.0.5 255.255.252.0`) or an ACL wildcard (`10.0.0.5 0.0.3.255`), an IPv6 block (`2001:db8::/48`), or a range (`10.0.0.5-10.0.1.20`); hover the box for the forms it takes. It starts with this computer's subnet. What it can't read is said in red under it |
 | **This network** | Put this computer's subnet back in the box |
 | **Check address** | Is this address inside the block, and which number is it? |
 | **Split into** | Split the block into smaller ones of this size; **Copy list** copies them one per line |
 | **Sweep** | Send the block or range to [Subnet Sweep](#7-subnet-sweep) and start it (IPv4, up to 65,536 addresses) |
 | **Copy / Save…** | The block's details as text |
+
+**The status row** names the block and how many usable hosts it has (*192.0.2.0/24 · 254 usable*), or the range and the blocks that cover it (*10.0.0.0 - 10.0.0.5 · 6 addresses in 2 CIDR blocks*).
 
 **The details:** Address, Block, Type (private, public, CGNAT, link-local, loopback, multicast…), Netmask, Wildcard, Mask in binary, Network, Broadcast, First host, Last host, Addresses, Usable hosts, and the Previous and Next blocks of the same size. Click any value to copy it.
 
@@ -1587,19 +1613,22 @@ The fields that matter most when a join is broken: **DeviceAuthStatus** (*SUCCES
 
 Every finished run from every tab is logged here (Full scan runs too), and so is each **SNMP** read from an inspector: one row per value read, its list line the device's name and model, or *no answer*. The community it used is never in it. Each [MTU](#path-mtu-to-a-host-mtu) run from Ping is a **Path MTU** run, its list line the largest packet through (*1420 B through*) or *black hole above 1380 B*. Each [Which port am I on?](#which-port-am-i-on) attempt is a **Switch port** run: the switch, port and VLANs it heard (its list line *Gi1/0/12 on sw-example-01*), or *nothing heard*, *can't listen*, *no wired link* with the reason.
 
+Before the first run, the list says *No runs yet.*, and **Full scan** beside it takes a first look at the network to fill it.
+
 **The list** on the left has every run, newest first, under the day it ran (**Today**, then earlier dates), with what's still going at the top under **Running**. Each row has the tool, its target and the time, and a few words on what it found: *2 open of 14 checked*, *37 alive*, *Down 412 · up 38 Mbps*, *1 failed · 2 warnings*, or a ping's totals. Click a run to open it beside the list. The newest opens by itself, and after a **Full scan** its first run does.
 
-**The run** shows the tool and its target, when it started and ended and how long it took, then:
+**The run** shows the tool and its target, when it started and ended (to the second) and how long it took, then one row of buttons (it wraps on a narrow window): what you can do with the run on the left, **Copy**, **Save…** and **Export ▾** on the right, **Remove** apart at the end. **Run again**, **On map** and **Compare ▾** show only where they apply. Under them:
 
 | Button | What it does |
 |---|---|
-| **Run again** | The same tool on the same target, with its tab's settings as they are now (a ping sends 4); the new run opens here as it goes. Not for Lookup, whose record type and resolver a rerun wouldn't repeat. While that tool is running, it says so instead (stop the run first: what it found goes to Results); the same goes for a test started from the inspector or a Map card |
-| **On map** | Select its target on the Map, when the target is an address |
-| **Copy / Save…** | This run as text |
+| **Run again** | The same tool on the same target, with its tab's settings as they are now (a ping sends 4); the new run opens here as it goes. Not for DNS Lookup, whose record type and resolver a rerun wouldn't repeat. Greyed out, saying why when you hover it, where a rerun wouldn't repeat the run: a Wake (it would only ping), a TCP ping (it sends ICMP), a Port Check of other ports than **Common** (it checks Common); and while that tool is running (stop the run first: what it found goes to Results), the same for a test started from the inspector or a Map card |
+| **On map** | Select its target on the Map, when the target is an address. Greyed out, saying *Not on the map*, when the live map has no card at that address |
+| **Copy / Save…** | This run as text. In **Table**, **Copy** copies the table instead, tab-separated with its headings, to paste into a spreadsheet |
 | **Export ▾** | This run as **CSV**, **JSON**, **Markdown** or **HTML** |
-| **Compare ▾** | The other runs of the same tool, those of the same target first; pick one to see what changed between them (below) |
+| **Compare ▾** | The other runs of the same tool, those of the same target first; pick one to see what changed between them (below). Not shown when the tool has no other run |
 | **Remove** | Take this run out of Results (click twice; it reads **Remove: sure?** after the first). With **Keep with site** on, it goes from the saved copy too. The next newest run opens in its place |
-| **Output / Table / Compare** | The output as the tool printed it, the run's data as a table (the columns its CSV has), or the comparison |
+| **Output / Table / Compare** | The output as the tool printed it, the run's data as a table (the columns its CSV has, headed in words: *RTT (ms)*, *Open ports*), or the comparison. Shown when there's more than one to pick |
+| **Wrap** | Beside them, for the output: long lines wrap to the width (on by default). Off, each line stays whole, for output in columns, and the view scrolls sideways |
 | **Scan Wi-Fi** | Only on a Network checks run that looked at Wi-Fi: has the Wi-Fi adapter scan now and logs the access points it hears as a **Wi-Fi scan** run ([Full scan](#full-scan) says more). Faint while any test runs (an inspector's SNMP read too), since the scan would disturb it |
 
 **Compare** sets the earlier run as *before* and the later as *after*, and lists what's **New** (green), **Gone** (red) and **Changed** (amber), with **Stop comparing** to go back. Rows are matched by what they're about, and timing noise isn't counted as a change:
@@ -1616,10 +1645,10 @@ Every finished run from every tab is logged here (Full scan runs too), and so is
 | SNMP | the device, and the value's section and name | the value (a new serial, firmware, a toner level; uptime changes every read) |
 | Switch port | the field (switch, port, VLAN …) | its value: plugged in somewhere else |
 | Wi-Fi scan | the access point's BSSID | its network name or channel (signal changes every time, so it isn't counted) |
-| Speed Test | phase | its speed, latency, jitter, loss or MOS, with how much it moved (*412 → 380 (−32)*) |
+| Speed Test | phase | its speed, latency, jitter, loss or MOS, with how much it moved (*412 → 380 (−32)*). |
 | Ping | | replies, loss and Avg / Min / Max side by side, with the difference |
 
-Runs with no table compare their lines. **Copy** copies the comparison while it's on screen. A sweep from the last visit (kept with the site) against today's says at a glance which devices are new, gone or renamed.
+Only a measurement (a speed, a time, a loss) says how much it moved; a number that names something, such as a VLAN, just shows before → after. Runs with no table compare their lines. **Copy** copies the comparison while it's on screen. A sweep from the last visit (kept with the site) against today's says at a glance which devices are new, gone or renamed.
 
 At the top of the list:
 
@@ -1647,7 +1676,7 @@ Copy, Save and Export always follow the filter, so filter to one customer's host
 
 ## 17. Settings and themes
 
-Click **Settings** at the foot of the nav to open it. Changes apply at once and are remembered. In a small window, scroll it for the rest. What the app does comes first (**Files**, **Network**, **Notes**, **Map**), then how it looks (**Theme**, **Emoji**, **Animate**).
+Click **Settings** at the foot of the nav to open it (its row stays lit while it's open; **×**, Esc or a click outside closes it). Changes apply at once and are remembered. In a small window, scroll it for the rest. What the app does comes first (**Files**, **Network**, **Notes**, **Map**), then how it looks (**Theme**, **Emoji**, **Animate**).
 
 ### Files
 
@@ -1747,11 +1776,12 @@ At the bottom of Settings, **Remove everything is-alive saved…** is for a clie
 
 | Keys | Where | What it does |
 |---|---|---|
-| **Ctrl+1** … **Ctrl+9** | Anywhere | Ping, Port Check, Traceroute, Subnet Sweep, DNS Lookup, Advanced, Config Export, Map, Notes |
-| **Ctrl+0** | Anywhere | Results |
+| **Ctrl+1** … **Ctrl+9** | Anywhere but a dialog | Ping, Port Check, Traceroute, Subnet Sweep, DNS Lookup, Domain Health, Config Export, Map, Notes |
+| **Ctrl+0** | Anywhere but a dialog | Results |
 | **F1** | Anywhere | Open the manual at the chapter about this tab (same as **Help → This tab**) |
 | **Enter** | A tool's field | Start the run |
-| **Esc** | While a tool runs | Stop the run (once no text box, menu or floating inspector has it) |
+| **Esc** | A window over the app (Claude Handoff, Site report, the manual, a certificate) | Close it (the top one; once no text box or menu has the Esc) |
+| **Esc** | While a tool runs | Stop the run (once no text box, menu, window or floating inspector has it) |
 | **Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+A** | Any text box | Copy, cut, paste, select all (also on the right-click menu) |
 | **Ctrl+C** | Selected text anywhere | Copy it |
 | **Ctrl+B / Ctrl+I / Ctrl+E** | Notes | Bold / italic / code |
@@ -1773,7 +1803,7 @@ At the bottom of Settings, **Remove everything is-alive saved…** is for a clie
 | **N** | Map, one card selected | Write or edit its note |
 | **Ctrl+Enter** / **Esc** | A card's note | Save it / leave it as it was |
 
-On a Mac, **⌘** takes the place of **Ctrl**. Speed Test and Subnet Calc have no number shortcut.
+On a Mac, **⌘** takes the place of **Ctrl**. Speed Test, Subnet Calc and Domain join have no number shortcut; hover a tool in the title bar or a row in the nav for its shortcut.
 
 | Mouse | Where | What it does |
 |---|---|---|
@@ -1808,13 +1838,13 @@ is-alive works with two Claude skills: **`/unifidump`**, which reads a UniFi exp
 
 ### The steps
 
-The steps run across the top of the window: done ones ticked in green, this one lit. Click any to go straight there; **‹ Back** and **Next ›** at the bottom move one at a time. Skip any step you have nothing for.
+The steps run across the top of the window: done ones ticked in green, this one lit. Click any to go straight there; **‹ Back** and **Next ›** at the bottom move one at a time. Skip any step you have nothing for. One button at a time is filled in as the one to press: a step's own (**Open files…**, **Sweep**) until it has something, then **Next ›**.
 
 | Step | What's there |
 |---|---|
 | **1 Site** | How the handoff works, in four lines. **Site name**: the client and building; it names the zip (`<site>.bundle.zip`) and the map, and is filled in from a UniFi backup's site when you open one. **Known problems (optional)**: anything you already know is wrong ("Closet 2 switch flaky"); it goes straight into the map's findings. **Redact** (**Ctrl+R**) works here as in Notes, and an amber line says when the text still looks like it holds a password, an email or a patient's details |
 | **2 Configs** | **Open files…** picks UniFi backups, SonicWall and Meraki exports, and last visit's map (`.dc.html`); they open in Config Export and on the Map too. A row for each file open, to tick or untick, and **Last visit's map**: Claude updates it rather than drawing a new one. **Where to get them** says where each kind is downloaded: UniFi under *Settings › System › Backups*, SonicWall under *Device › Settings › Firmware & Settings › Export Configuration*, Meraki as an API export |
-| **3 Sweep** | **Subnets or ranges**, filled in with this computer's network (add others with spaces between), and **Sweep** to run a Subnet Sweep from here (**Sweep again** once there's one). A warning says to tell the site's IT contact first: a sweep probes their devices. Rows for **Sweep inventory** and the **Results log** |
+| **3 Sweep** | **Ranges**, filled in from Subnet Sweep's **Ranges** (this computer's network until you've set them there; add others with spaces between), and **Sweep** to run a Subnet Sweep from here (**Sweep again** once there's one). Ranges typed here stay as typed; a sweep from here puts them in Subnet Sweep too. A warning says to tell the site's IT contact first: a sweep probes their devices. Rows for **Sweep inventory** and the **Results log** |
 | **4 Notes** | **Tech notes** and **Card notes**, each saying what was redacted. They go in as Notes redacts them: what you marked with **Redact**, and the passwords and keys of the configs loaded; nothing else is taken out. When a ticked part still looks like it holds something secret (a password, an email, a card number, a patient's details), an amber line says what, and so does its row on **5 Save**: redact it in Notes or untick the part. **Client devices (phones, laptops)**: **Client names**, what becomes of their names, which are often people's (**anonymized** by default: names replaced with tokens like `client-1a2b3c4d`, made from the MAC so a device reads the same in every file; or **none** or **full**). It covers the UniFi client table (none leaves it out), and the names of phones, laptops and PCs in the sweep inventory and Meraki DHCP reservations: anything the Map wouldn't call network gear, a NAS, a printer or a camera, the gateway aside. And **Draw them on the map** (off: infrastructure only) |
 | **5 Save** | **Check and save**: every row, ticked or not, saying what it is or what to do to have one. **Save for Claude…** writes the zip and copies the kickoff prompt; it's greyed out until something is ticked that has something in it |
 
@@ -1825,12 +1855,12 @@ The steps run across the top of the window: done ones ticked in green, this one 
 | UniFi backups | Every UniFi backup open in Config Export, each converted again with the handoff's client setting | on when loaded |
 | SonicWall exports | Every SonicWall export or report open in Config Export | on when loaded |
 | Meraki exports | Every Meraki export open in Config Export, its DHCP reservation names as the handoff's **Client names** says | on when loaded |
-| Current map | The `/mapnetwork` map open in Config Export, from an earlier visit (step 2 calls it **Last visit's map**): Claude updates it rather than starting over. It goes in as it was opened, so its row starts *Check it: …* when it holds a secret from the configs open now, a value marked in Notes, a key, token, email address or patient detail, and when it names client devices (a phone's or laptop's own name) while **Client names** isn't *full* | on when loaded |
-| Sweep inventory | The last finished Subnet Sweep, with phones', laptops' and PCs' names as **Client names** says (the Sweep's own **Inventory…** keeps them all) | on when there is one |
+| Last visit's map | The `/mapnetwork` map open in Config Export, from an earlier visit: Claude updates it rather than starting over. It goes in as it was opened, so its row starts *Check it: …* when it holds a secret from the configs open now, a value marked in Notes, a key, token, email address or patient detail, and when it names client devices (a phone's or laptop's own name) while **Client names** isn't *full* | on when loaded |
+| Sweep inventory | The last finished Subnet Sweep, with phones', laptops' and PCs' names as **Client names** says (the Sweep's own **Export ▾ › Save inventory…** keeps them all) | on when there is one |
 | Results log | Every run in Results. Off by default: it can include other clients' hosts and domains, so the row lists its targets for you to check | off |
 | Tech notes | The Notes tab, redacted (the row says how much) | off |
 | Card notes | The notes on the live map's cards, redacted, each with its card's name, role, IP and MAC (`card-notes.json`) | on when there are any |
-| Claude Skills | The two skills themselves (about 650 KB), for a Claude that doesn't have them installed | on |
+| Claude skills | The two skills themselves (about 700 KB), for a Claude that doesn't have them installed | on |
 
 The zip also holds `manifest.json` (what each file is, this computer's LAN, gateway and WAN, and the answers to `/mapnetwork`'s questions) and `prompt.txt`, the kickoff prompt.
 
@@ -1867,7 +1897,7 @@ is-alive was built for sites with regulated data (healthcare, finance): it sends
 - **A crash report keeps out what it was handling.** If is-alive ever stops with an error, `startup.log` keeps where it happened and the error's wording, with any long quoted text (a note, a name, a config line) replaced by its length and the rest redacted like notes, since that log is what a bug report attaches.
 - **Everything else only when you run it.** No telemetry, no accounts, no analytics. A **Domain Health** run looks up this network's public address (one DNS query to OpenDNS) and asks the blacklists about it with the domain's mail servers, so the lists' operators see it; its MTA-STS and RDAP lookups go over HTTPS only. The manual is built in and opens with no network. Links (Help's online entries, the update link, a card's Web button) open in your own browser; **Report a problem** fills in only the version and the system (Windows or Linux), and sends nothing until you submit the form on GitHub.
 - **Which port am I on? only listens.** It sends nothing: it waits on the wired adapter for the switch's own LLDP or CDP announcement, which the switch sends to every port anyway, and parses it with a reader tested against damaged and random frames. On Windows it uses Npcap only if you installed it, never promiscuous; while it listens (65 seconds at most) Npcap lets all multicast frames through to that capture, and drops that when it closes. On Linux it needs the raw-socket capability, or reads what lldpd or systemd-networkd, already running, heard; it never suggests installing or starting lldpd, which would announce this computer to the switch. Port descriptions can hold a person's name (*J. Smith desk*): they go to Results and the Claude Handoff as the switch gave them. Its optional **Ask** sends SNMP to the one switch you type, asking for this computer's MAC only.
-- **SNMP only when you ask, to the one device you pick.** The inspector's **SNMP** sends to that device's UDP 161 and nothing else; a sweep and a Full scan never send SNMP. The community you type is kept in memory for the session only: never in settings, Results, the Site report or a Site Bundle.
+- **SNMP only when you ask, to the one device you pick.** The inspector's **SNMP** sends to that device's UDP 161 and nothing else; a sweep and a Full scan never send SNMP. The community you type is kept in memory for the session only: never in settings, Results, the Site report or a Claude Handoff zip.
 - **Port Check's VPN probes start a handshake and stop.** On UDP 500, 4500 and 1194 it sends the first packet of an IKEv2 or OpenVPN handshake with random bytes where the keys would go, reads the reply from that host and port only, and goes no further: no login, no pre-shared key, no certificate. Nothing about the VPN is stored beyond the Details line.
 - **Configs are sanitized on this computer** before anything is saved or shared, as described in [Config Export](#10-config-export). Notes and Known problems are redacted as described in [Notes](#12-notes).
 - **The clipboard:** on Windows, everything the app copies is kept out of clipboard history (Win+V), cloud clipboard sync and clipboard managers; when another program is holding the clipboard, nothing is copied and a message says so, rather than a copy that would land in history. On Linux, the app's copies are marked for clipboard managers (Klipper and others) to leave out of their history. When the app closes, it clears the clipboard if it still holds the app's last copy.
@@ -1878,7 +1908,7 @@ is-alive was built for sites with regulated data (healthcare, finance): it sends
 - **Nothing it writes can run:** a save keeps the type it offers (a name typed as `notes.bat` saves as `notes.bat.txt`), and CSV cells that start with `=`, `+`, `-` or `@` are escaped so Excel shows a hostile hostname as text instead of running it as a formula.
 - **Input is checked:** every field limits how much it takes (255 characters for most fields, 2,048 for a link, 1,000,000 characters in Notes, 20,000 characters in Known problems) and what kind of value it accepts, so a stray paste can't swell a field or start a run with nonsense.
 
-⚠️ **Scanning is visible.** Port Check, Subnet Sweep (with its **Mgmt ports**, **Smart** by default) and Full scan send probes that intrusion detection and endpoint protection may flag. Agree it with the site first; where it's sanctioned, the security team can exclude the tool or your computer.
+⚠️ **Scanning is visible.** Port Check, Subnet Sweep (with its **Mgmt ports**, **Smart** by default) and Full scan send probes that intrusion detection and endpoint protection may flag. Where you mustn't port-scan, set **Mgmt ports** to **Off**: the sweep and Full scan then check no ports. Agree it with the site first; where it's sanctioned, the security team can exclude the tool or your computer.
 
 ---
 
@@ -1909,7 +1939,7 @@ On Wayland, is-alive hands its icon to the desktop itself, because an AppImage i
 
 ### Ping doesn't work on Linux
 
-is-alive pings without root using the kernel's unprivileged ping sockets, which most distributions allow. If yours doesn't (`net.ipv4.ping_group_range` doesn't include your group), it falls back to the system `ping` command; if that's missing too, every ping says so. Allow it with:
+is-alive pings without root using the kernel's unprivileged ping sockets, which most distributions allow. If yours doesn't (`net.ipv4.ping_group_range` doesn't include your group), it falls back to the system `ping` command; if that's missing too, Ping stops at the first ping and says so (*ping not found. That's this computer, not the network*). Allow it with:
 
 ```sh
 sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
@@ -1932,11 +1962,11 @@ sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
 | Every ping times out, browsing works | ICMP blocked on the way: use **TCP** mode, port 443 |
 | Port Check: everything *filtered* | A firewall between you and the device, or the device is off |
 | Sweep finds few devices on a remote subnet | Only ping counts past a router, and firewalls drop it |
-| Advanced: SMTP says port 25 is probably blocked | The ISP or office firewall blocks outbound mail: normal, not the domain's fault |
+| Domain Health: SMTP says port 25 is probably blocked | The ISP or office firewall blocks outbound mail: normal, not the domain's fault |
 | DNS Lookup's WHOIS: *Cannot reach …:43* | The network blocks outbound TCP port 43: try from another network |
-| Advanced: blacklists *couldn't check* | Those lists refuse public resolvers: set **Options › Resolver** to the office's DNS |
-| Speed Test blocked or 403 | Web filtering, or Cloudflare rate-limiting: use **Download a file** with a server from **Servers** |
-| Map empty | Nothing seen yet: **Scan this network**, or open a backup in Config Export |
+| Domain Health: blacklists *couldn't check* | Those lists refuse public resolvers: set **Options › Resolver** to the office's DNS |
+| Speed Test blocked or 403 | Web filtering, or Cloudflare rate-limiting: pick **Download** and a server from **Servers ▾**, or wait a minute |
+| Map empty | Nothing seen yet: **Sweep this network**, or **Open files…** for a backup or map |
 | Status bar WAN says *unknown* | No internet, or OpenDNS blocked; *not looked up* means it's turned off in Settings |
 | Security software alerts during a scan | Expected: agree scans with the site and use the **Gentle** speed |
 

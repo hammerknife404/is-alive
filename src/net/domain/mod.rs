@@ -731,10 +731,7 @@ mod tests {
 
         // A failing selector is reported; the ones that answered still count.
         let dk = dkim(&c, d, &["fail".into()]);
-        assert!(
-            has(&dk, Status::Warn, "1 selector lookup(s) failed"),
-            "{dk:?}"
-        );
+        assert!(has(&dk, Status::Warn, "1 selector lookup failed"), "{dk:?}");
         assert!(has(&dk, Status::Warn, "google: 1024-bit"), "{dk:?}");
 
         let dk = dkim(&c, d, &[]);

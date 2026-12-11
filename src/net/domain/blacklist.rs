@@ -368,8 +368,9 @@ servers; it matters only if mail for {d} is sent from here"
         let checked = LISTS.len() - refused.len() - unanswered.len();
         if clean_ips == ips.len() && dom_hits.is_empty() && checked > 0 {
             k.pass(format!(
-                "{} IP(s) and the domain are not listed on the {checked} blocklist(s) that answered",
-                ips.len()
+                "{} and the domain are not listed on the {} that answered",
+                crate::widgets::plural(ips.len(), "IP", "IPs"),
+                crate::widgets::plural(checked, "blocklist", "blocklists")
             ));
         }
         Ok(())

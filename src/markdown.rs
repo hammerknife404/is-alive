@@ -489,7 +489,8 @@ fn render_in(
                     }
                     Item::Task(done, r) => {
                         let mut d = done;
-                        if ui.checkbox(&mut d, "").clicked() {
+                        if crate::widgets::tick(ui, true, egui::Checkbox::new(&mut d, "")).clicked()
+                        {
                             toggled = Some(n);
                         }
                         let mut job = inline(ui, r, body, false, &font.family);

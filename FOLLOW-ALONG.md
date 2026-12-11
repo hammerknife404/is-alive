@@ -15,12 +15,12 @@ This guide is for anyone attending the is-alive demo. You don't need any technic
 3. Open it:
    - **Windows:** double-click `is-alive.exe`. If a blue box says *"Windows protected your PC"*, click **More info**, then **Run anyway**. Windows shows this for any new program that isn't from a large publisher.
    - **Linux:** right-click the file → **Properties** → **Permissions** → tick **Allow executing file as program**, then double-click it.
-4. Check the version: the bottom right corner of the window says `v0.43.0` (or newer), and so does the title bar.
+4. Check the version: the bottom right corner of the window says `v0.44.0` (or newer), and so does the title bar.
 5. If a green **Update: v…** link shows in that corner, a newer version is out. Clicking it opens the download page for that version; nothing is installed for you.
 
 > **Nothing opens, or the window stays blank?** See [The .exe doesn't open](docs/manual/MANUAL.md#the-exe-doesnt-open) in the manual: what to try, and where the app writes down why.
 
-You'll see the tools down the left side, under **TOOLS**, in six rows: **Connectivity** holds **Ping**, **Ports**, **Traceroute** and **Speed**; **Discover** holds **Sweep** and **Configs**; **DNS & mail** holds **Lookup** and **Domains**; then **Map**; **Notes & results** holds **Notes** and **Results**; **Utilities** holds **Subnet Calc** and **Domain join**. Click a row and its tools appear across the top of the window, beside the site name: when this guide says to open a tab (the **Ping** tab, say), click its row, then the tab's name up there. On a laptop the left side is icons only; hover one for its name. Above the rows, under **VISIT**, are **Full scan**, **Claude Handoff** and **Report**. **Settings** (theme and the like) and **Help** are at the bottom of that column. **Help** opens the user manual, built into the app (the **F1** key opens it at the tab you're on), and links to the is-alive wiki online. The bar at the bottom shows your computer's local address, your router (gateway), the domain this computer is joined to (click it for **Domain join**) and your public internet address, with **Refresh** beside them and the version on the right.
+You'll see the tools down the left side, under **TOOLS**, in six rows: **Connectivity** holds **Ping**, **Port Check**, **Traceroute** and **Speed Test**; **Discover** holds **Subnet Sweep** and **Config Export**; **DNS & mail** holds **DNS Lookup** and **Domain Health**; then **Map**; **Notes & results** holds **Notes** and **Results**; **Utilities** holds **Subnet Calc** and **Domain join**. Click a row and its tools appear across the top of the window, beside the site name: when this guide says to open a tab (the **Ping** tab, say), click its row, then the tab's name up there. On a laptop the left side is icons only; hover one for its name. Above the rows, under **VISIT**, are **Full scan**, **Claude Handoff** and **Site report**. **Settings** (theme and the like) and **Help** are at the bottom of that column. **Help** opens the user manual, built into the app (the **F1** key opens it at the tab you're on), and links to the is-alive wiki online. The bar at the bottom shows your computer's local address, your router (gateway), the domain this computer is joined to (click it for **Domain join**) and your public internet address, with **Refresh** beside them and the version on the right.
 
 > **Please watch, don't run, the Ports and Sweep parts.** They look at other devices on the network, and the company's security software may flag that as suspicious. Everything else in this guide is safe to run yourself.
 
@@ -36,7 +36,7 @@ The presenter clicks **Full scan** at the top of the left side. Several checks s
 | **Ping** | Your router answers, and how fast (in milliseconds; lower is better) |
 | **Port Check** | Which services the router offers (for example, web pages on 443) |
 | **Traceroute** | Every stop your traffic makes on the way to the internet |
-| **Lookup** | Website names are being turned into addresses correctly |
+| **DNS Lookup** | Website names are being turned into addresses correctly |
 | **Subnet Sweep** | Every device currently on the local network |
 
 **Takeaway:** in about 15 seconds you know whether the problem is your computer, your router, or the internet beyond it.
@@ -54,11 +54,11 @@ The presenter clicks **Full scan** at the top of the left side. Several checks s
 
 ---
 
-## 4. Try it yourself: DNS (the Lookup tab)
+## 4. Try it yourself: DNS (the DNS Lookup tab)
 
 DNS is the internet's phone book: it turns names like `gmail.com` into the numeric addresses computers use.
 
-1. Click the **Lookup** tab. It opens on **DNS records**.
+1. Click the **DNS Lookup** tab. It opens on **DNS records**.
 2. Type `gmail.com` in **Name or IP**.
 3. Set **Type** to **MX** and **Resolver** to **Cloudflare 1.1.1.1**, then press **Enter**.
 4. You'll see five mail servers. MX records tell the world where to deliver email for a domain.
@@ -67,11 +67,11 @@ DNS is the internet's phone book: it turns names like `gmail.com` into the numer
 
 ---
 
-## 5. Try it yourself: email health check (Domains)
+## 5. Try it yourself: email health check (Domain Health)
 
 This tab checks a company's email security settings, the same ones that decide whether its emails land in the inbox or the spam folder.
 
-1. Click the **Domains** tab.
+1. Click the **Domain Health** tab.
 2. Type `gmail.com` in **Domain** and press **Enter**.
 3. About 15 checks appear within a second or two. Each has a label:
 
@@ -109,7 +109,7 @@ The **Map** tab draws a network as a picture: the internet at the top, then the 
 3. Each grey box is one clinic. Scroll to zoom in, and drag the background to move around.
 4. Click any card. Its details open on the right, in the same inspector a device opens in on Subnet Sweep (what's known about it: its address, its model, any problems found, with Ping, Port Check and Traceroute), and the line to the box it plugs into lights up.
 5. Right-click a card and choose **Select the path to the WAN**. Every box between that card and the internet lights up: that's the route its traffic takes.
-6. Try the layout buttons along the top (**Sites**, **Cluster**, **Tree**, **Zones**): the same network, arranged four ways.
+6. Try the layouts along the top (**Sites**, **Cluster**, **Tree**, **Zones**; on a laptop-sized window they're one drop-down): the same network, arranged four ways.
 7. To leave the example, open **More ▾ › Examples** again and click **Close the example**.
 
 **What it means:** when something breaks, the map shows what it depends on. If a switch fails, everything drawn below it loses its connection.
@@ -120,7 +120,7 @@ The **Map** tab draws a network as a picture: the internet at the top, then the 
 
 1. Click the **Results** tab. Every check you ran is listed down the left, newest first, with a few words on what it found. Click one to read it in full.
 2. **Copy** puts that run on the clipboard, ready to paste into an email or support ticket; **Save…** writes it to a text file. **All runs ▾** at the top of the list copies or saves all of them.
-3. Click **Report** at the top of the left side, then **Save report…**. It saves one web page about the visit: the network map, what's worth fixing, every device found and the notes. Open it in a browser; from there it prints to PDF.
+3. Click **Site report** at the top of the left side, then **Save report…**. It saves one web page about the visit: the network map, what's worth fixing, every device found and the notes. Open it in a browser; from there it prints to PDF.
 
 ---
 

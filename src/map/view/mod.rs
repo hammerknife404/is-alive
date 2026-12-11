@@ -48,7 +48,7 @@ pub enum Action {
     Trace(String),
     /// Put this address in Domain join's Other computers box.
     Join(String),
-    /// Open the Site Bundle window.
+    /// Open the Claude Handoff window.
     Bundle,
     /// The accuracy note was closed: don't show it again.
     HideNote,
@@ -86,7 +86,7 @@ enum PanelEv {
     Drop(usize),
     /// The pin: keep it selected, or not.
     Keep(usize),
-    /// Run a spot check from the card.
+    /// Run a quick check from the card.
     Run(usize, Tool),
     /// Stop a card's run, keeping what it found.
     Stop(usize, Tool),
@@ -106,7 +106,7 @@ pub struct Sources<'a> {
     pub export: &'a ExportTool,
     pub info: &'a HostInfo,
     /// Ping, Port Check or Traceroute is running in its own tab: a card's
-    /// "Open in tab" waits for it. The card's own runs don't.
+    /// "Open in a tab" waits for it. The card's own runs don't.
     pub busy: bool,
     /// Show the accuracy note (until the user closes it).
     pub note: bool,
@@ -233,7 +233,9 @@ pub struct MapView {
     swept: Vec<(std::net::Ipv4Addr, u32)>,
     /// The Layers panel (sites, roles, findings) is open; shut until asked for.
     side: bool,
-    /// Spot checks run from cards, with their results.
+    /// The section Layers brings into view next frame, if one.
+    side_jump: Option<sidebar::SideJump>,
+    /// Quick checks run from cards, with their results.
     runs: CardRuns,
     /// The layout mode picked; None until one is (then Sites when the map
     /// has sites, else Cluster).
@@ -319,13 +321,17 @@ pub struct MapView {
     pick_ip: Option<std::net::Ipv4Addr>,
     /// The canvas is narrow: Export is in More rather than beside Legend.
     export_in_menu: bool,
-    /// The toolbar has one row's room only without Scan: it's in More.
+    /// The toolbar has one row's room only without Sweep: it's in More.
     scan_in_menu: bool,
     /// A floating inspector leaves too little room: Layers and Legend are
     /// in More as well.
     controls_in_menu: bool,
     /// How wide Layers, Legend and Export were last frame.
     right_w: f32,
+    /// How much wider the toolbar's row is this frame than it would be with
+    /// the inspector open: it folds by that narrower room, so picking a card
+    /// doesn't change it.
+    toolbar_slack: f32,
     /// Re-layout was clicked this frame: Undo names the step for it.
     relaid: bool,
     /// A test runs in its own tab (Sources::busy), as of this frame.
@@ -1746,7 +1752,7 @@ impl MapView {
             self.legend_size = Vec2::ZERO;
         }
         self.zoom_controls(ui, rect, beside);
-        self.links_pill(ui, beside);
+        self.pills(ui, beside);
         self.save_button(ui, beside);
     }
 }
@@ -1875,7 +1881,7 @@ fn glow_strength(vis: &egui::Visuals) -> f32 {
     }
 }
 
-/// Open…'s tooltip, wherever the Map offers it.
+/// Open…'s (Open files…') tooltip, wherever the Map offers it.
 const OPEN_TIP: &str = "UniFi backups, SonicWall exports or reports, /mapnetwork maps (.dc.html) \
      or saved maps (.json), several at once: the Map redraws with them. (Or drop them on the \
      window.) Meraki configs open in Config Export: the Map doesn't draw them";
@@ -1894,12 +1900,13 @@ fn empty_state(ui: &mut Ui, src: &Sources) -> Option<Action> {
     let hit = widgets::empty_state(
         ui,
         "Nothing to map yet",
-        "Built from a Subnet Sweep, a UniFi or SonicWall backup, or a /mapnetwork map. A backup \
-         gives the real uplinks; a sweep alone can only place devices under the gateway. Meraki \
-         configs aren't drawn: they go into the Claude Handoff for Claude.",
+        "Built from a Subnet Sweep, or from files: a UniFi or SonicWall backup, a /mapnetwork map \
+         or a saved map. A backup gives the real uplinks; a sweep alone can only place devices \
+         under the gateway. Meraki configs aren't drawn: they go into the Claude Handoff for \
+         Claude.",
         &[
-            ("Scan this network", &scan_tip, subnet.is_some()),
-            ("Open a backup or map…", OPEN_TIP, !src.export.picking()),
+            ("Sweep this network", &scan_tip, subnet.is_some()),
+            ("Open files…", OPEN_TIP, !src.export.picking()),
         ],
     );
     let mut act = match hit {
@@ -2659,7 +2666,7 @@ mod tests {
         assert_eq!(rows, [1]);
     }
 
-    /// Beside Layers on a narrow window, the zoom row gives up Center and
+    /// Beside Layers on a narrow window, the zoom row gives up Centre and
     /// the % rather than reach over Layers.
     #[test]
     fn the_zoom_row_fits_the_room_beside_layers() {
@@ -2687,12 +2694,12 @@ mod tests {
         let has = |t: &[(String, f32)], s: &str| t.iter().any(|(x, _)| x == s);
         let wide = shown(400.0);
         assert!(
-            has(&wide, "Center") && has(&wide, "Fit") && has(&wide, "+"),
+            has(&wide, "Centre") && has(&wide, "Fit") && has(&wide, "+"),
             "{wide:?}"
         );
         let narrow = shown(150.0);
         assert!(
-            !has(&narrow, "Center") && has(&narrow, "Fit") && has(&narrow, "+"),
+            !has(&narrow, "Centre") && has(&narrow, "Fit") && has(&narrow, "+"),
             "{narrow:?}"
         );
         // Nothing of the row left of the room it has.
@@ -3062,7 +3069,7 @@ mod tests {
         let shown = frame(&ctx, &mut v, vec![]);
         let menu = click(&ctx, &mut v, shown.buttons[&5].center(), left);
         assert_eq!(words(&menu.panel)[0], "card 5");
-        for item in ["Ping", "Open in a tab", "Open web admin", "Copy IP"] {
+        for item in ["Ping", "Open in a tab", "Web", "Copy IP"] {
             assert!(has(&words(&menu.panel), item), "no {item:?}");
         }
         frame(&ctx, &mut v, vec![]);
@@ -3179,11 +3186,11 @@ mod tests {
         ] {
             assert!(has(&menu, item), "no {item:?} in {menu:?}");
         }
-        assert!(!has(&menu, "Open web admin"));
+        assert!(!has(&menu, "Web"));
         // A switch: its web admin too.
         v.map.nodes[3].ip = ip(3);
         v.map.nodes[3].zone = Zone::Switch;
-        assert!(has(&menu_on(&mut v, 3), "Open web admin"));
+        assert!(has(&menu_on(&mut v, 3), "Web"));
         // Two picked, one with an IP: Ping and Port Check that one, no
         // Traceroute or web admin; one IP line.
         v.select(Some(7));
@@ -3197,7 +3204,7 @@ mod tests {
         ] {
             assert!(has(&menu, item), "no {item:?} in {menu:?}");
         }
-        for item in ["Traceroute", "Open in a tab", "Open web admin"] {
+        for item in ["Traceroute", "Open in a tab", "Web"] {
             assert!(!has(&menu, item), "{item:?} in {menu:?}");
         }
         v.map.nodes[6].ip = ip(6);
@@ -3260,7 +3267,7 @@ mod tests {
             "Move group",
             "Copy group name",
             "Fit",
-            "Center",
+            "Centre",
             "Links",
             "Legend",
             "Export",
@@ -3287,13 +3294,14 @@ mod tests {
     fn a_test_from_the_menu_scrolls_the_panel_to_its_result() {
         let ctx = egui::Context::default();
         let mut v = testable();
-        // A long card: its Results far below the top of the panel.
-        v.map.nodes[4].flags = (0..60).map(|k| format!("flag {k}")).collect();
+        // A long card: its Quick checks (under its buttons) far below the
+        // top of the panel, past a long run of tags.
+        v.map.nodes[4].chips = (0..1500).map(|k| format!("tag {k}")).collect();
         let shown = menu_pick(&ctx, &mut v, 4, "Port Check");
         assert_eq!(v.selection(), [4]);
         let texts = words(&shown.detail);
         assert!(has(&texts, "Port Check"), "result not in view: {texts:?}");
-        assert!(!has(&texts, "⚠ flag 0"), "the panel didn't scroll");
+        assert!(!has(&texts, "tag 0"), "the panel didn't scroll: {texts:?}");
     }
 
     #[test]

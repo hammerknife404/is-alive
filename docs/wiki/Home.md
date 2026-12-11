@@ -11,7 +11,7 @@
 | [Traceroute](Traceroute) | Every router to a host, three probes per hop |
 | [Subnet Sweep](Subnet-Sweep) | Live hosts on a subnet, with names, MACs, vendors and an Inventory for /mapnetwork |
 | [DNS Lookup](DNS-Lookup) | Any record type from any resolver, or every resolver compared |
-| [Advanced](Advanced) | Mail and domain health: MX, SPF, DMARC, DKIM, SMTP, blacklists, DNSSEC and more |
+| [Domain Health](Advanced) | Mail and domain health: MX, SPF, DMARC, DKIM, SMTP, blacklists, DNSSEC and more |
 | [Config Export](Config-Export) | UniFi, SonicWall and Meraki configs to sanitized JSON, offline; /mapnetwork maps back in |
 | [Map](Map) | The network drawn from the sweep, configs or a /mapnetwork map, with findings |
 | [Notes](Notes) | Markdown notes for the visit, with redaction |
@@ -20,9 +20,9 @@
 | [Domain join](Domain-join) | How this computer is joined (Active Directory, Entra ID, hybrid or workgroup) and to which domain, from `dsregcmd /status`; also in the status bar |
 | [Results](Results) | Every finished run, with Filter and Export to CSV, JSON, Markdown or HTML |
 
-Every tab is laid out the same way: the main input and **Start** in the run bar, the rest of the settings folded under **Options** (their values shown as small chips), a status row with **Copy** and **Save…**, and a short explanation before the first run. The nav down the left starts with **VISIT** (**Full scan**, **Claude Handoff**, **Report**), then **TOOLS** in six rows (Connectivity, Discover, DNS & mail, Map, Notes & results, Utilities); a row's tools switch in the title bar, and the row opens on the one used last. **Ctrl+1 … Ctrl+9** and **Ctrl+0** go straight to a tab. **Help** at the foot of the nav (or **F1**) opens this wiki.
+Every tab is laid out the same way: the main input and **Start** in the run bar, the rest of the settings folded under **Options** (their values shown as small chips), a status row with **Copy** and **Save…**, and a short explanation before the first run. The nav down the left starts with **VISIT** (**Full scan**, **Claude Handoff**, **Site report**), then **TOOLS** in six rows (Connectivity, Discover, DNS & mail, Map, Notes & results, Utilities); a row's tools switch in the title bar, and the row opens on the one used last. **Ctrl+1 … Ctrl+9** and **Ctrl+0** go straight to a tab. **Help** at the foot of the nav (or **F1**) opens this wiki.
 
-**Which port am I on?** Click **Which port?** in the status bar and **Listen**: is-alive waits up to 65 s on the wired adapter for the switch's own LLDP or CDP announcement and shows the switch's name, the port, its VLANs and the switch's management address. It sends nothing. On Windows it needs [Npcap](https://npcap.com); on Linux the raw-socket capability (sudo or setcap), or reads what an already-running lldpd or systemd-networkd heard. If the switch doesn't announce, **Ask** a switch you know over SNMP which port has this computer's MAC.
+**Which port am I on?** Click **Which port?** in the status bar and **▶ Listen**: is-alive waits up to 65 s on the wired adapter for the switch's own LLDP or CDP announcement and shows the switch's name, the port, its VLANs and the switch's management address (**Web** beside it opens its admin page). It sends nothing. On Windows it needs [Npcap](https://npcap.com); on Linux the raw-socket capability (sudo or setcap), or reads what an already-running lldpd or systemd-networkd heard. If the switch doesn't announce, **▶ Ask** a switch you know over SNMP which port has this computer's MAC.
 
 When a newer release is out, the status bar shows **Update: vX.Y.Z**, a link to its release page (see [[Settings and themes|Settings-and-themes]]).
 

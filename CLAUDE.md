@@ -37,6 +37,7 @@ Techs run this on site, on small laptops. It has to work there before it looks g
 - **Lay out by window width, never screen size.** Height is the tighter limit.
 - **Click targets at least 28 points tall**, for a trackpad on a tailgate.
 - Breakpoints, docked vs floating panels, the 130-point chrome budget, the Map's zoom, the column drop order and the side-panel rework mocks: **`docs/dev/ui-layout.md`**. Read it before touching layout.
+- Tool names, verbs (Open files…, Save X…, Export ▾), ▾ and …, the status row's buttons, windows and the inspector's button order: **`docs/dev/ui-conventions.md`**. Read it before adding or renaming a control.
 - **Check every UI change at 1280 × 720 and 1120 × 720** with the scene tour (`IS_ALIVE_SHOTS=<dir> IS_ALIVE_SHOTS_SCENES=1`, window size from `size=` in the settings file), and say in the PR that you did. A cloud sandbox has no ping, DNS or speed test, so those scenes show errors; that's expected.
 
 ## Bundled skills ship with the app
