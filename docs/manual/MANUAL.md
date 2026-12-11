@@ -1007,7 +1007,7 @@ Nothing sits above the map: its controls float over its top edge, so the map has
 | **Sites / Cluster / Tree / Zones** | The layout (below); your choice is remembered. On a laptop-sized window (under about 1360 points wide), or with Layers open, they fold into one drop-down, so the toolbar fits beside a card's inspector and doesn't change when you pick one |
 | **Scan** | Sweep this computer's subnet again and update the map as devices answer |
 | **↩ / ↪** | Undo or redo your last change to the map; the tooltip says what (*Undo: move 3 cards*) |
-| **⚠ 2 high · 4 med** | The map's findings, worst first: click to open them in **Layers** (below). Only there when the map has findings |
+| **⚠ 2 high · 4 med** | The map's findings, worst first: click to open **Layers** (below) at its **ACTION ITEMS**; click again to close it. Only there when the map has findings |
 | **More ▾** | Everything used less often (below) |
 | **Layers** (top right) | The panel of sites, roles and findings (below). Beside an open inspector on a laptop-sized window, **Layers** and **Legend** are in **More** instead, so the toolbar stays on one row; on the smallest windows **Scan** joins them there |
 | **Legend** (top right) | Show or hide the map's legend (below); also **L**, or the background's right-click menu. Off until you turn it on; your choice is remembered |
@@ -1162,7 +1162,8 @@ A saved map doesn't change with the files: **Reload** and **Clients** are greyed
 Back at a site, **More › Compare** (on the live map) lists this site's saved maps, newest first; pick one (the last visit) and the live map shows what changed since. **Other sites ›** lists every other site's saved maps under the site's name: the same network kept as another site (one per visit), or a sister office to set beside this one. The comparison is named with its site (*HQ visit (Acme HQ, October)*).
 
 - **NEW** on a card (green) is a device that wasn't on the saved map; **CHANGED** (amber) is one whose address, open ports or name changed. Zoomed far out, each is a dot on the card's corner.
-- **Since** *date*, at the top of the left panel, lists them: **New**, **Changed** (with what: *IP 10.0.0.5 → 10.0.0.9*, *Newly open: 3389 (rdp)*, *No longer open: 22 (ssh)*, *Name OLD-PC → NEW-PC*) and **Gone**, the devices on the saved map that aren't on the map now. Click a device, or a heading for all of them, to show it on the map. **Copy** puts the list in a ticket or a report; **Stop** takes the marks off.
+- **Since** *date*, at the top of **Layers** (which opens there when the comparison starts), lists them: **New**, **Changed** (with what: *IP 10.0.0.5 → 10.0.0.9*, *Newly open: 3389 (rdp)*, *No longer open: 22 (ssh)*, *Name OLD-PC → NEW-PC*) and **Gone**, the devices on the saved map that aren't on the map now. Click a device, or a heading for all of them, to show it on the map. **Copy** puts the list in a ticket or a report; **Stop comparing** takes the marks off.
+- **A pill** in the map's top right corner, *Since HQ visit ×*, says a comparison is on, with Layers shut too; click it to stop comparing.
 - A selected card's inspector says the same under **Since** *date*.
 
 **How devices are matched:** by MAC first, so a device DHCP moved is the same device with a new IP, not one gone and one new. A device with no MAC (known only by IP, past a router) is matched by IP, then by its card (a /mapnetwork card keeps its id when its address changes). Two devices at one IP with different MACs are one gone and one new. One MAC on several cards (a router's interfaces, a VM host) pairs card for card by address, so nothing reads as moved.

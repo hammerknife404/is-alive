@@ -112,6 +112,7 @@ impl MapView {
             pos2(left + EDGE, rect.min.y + EDGE),
             pos2((right.min.x - 12.0).max(left + 200.0), rect.max.y - 60.0),
         );
+        self.toolbar_slack = (room.width() - self.reserved_room(rect, empty)).max(0.0);
         let mut col = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(room)
@@ -128,6 +129,18 @@ impl MapView {
         act = act.or(self.notices(&mut col, src, empty));
         self.clear_dialog(ui.ctx());
         act
+    }
+
+    /// How wide the toolbar's row would be with the inspector open (docked
+    /// or floating) beside Layers as it is: Layers, Legend and Export
+    /// beside a floating inspector, or in More when that leaves too little.
+    fn reserved_room(&self, rect: Rect, empty: bool) -> f32 {
+        if empty {
+            return f32::INFINITY;
+        }
+        let beside = rect.width() + self.panel_now - self.panel_full - self.side_cover;
+        let right = if beside < TIGHT { 0.0 } else { self.right_w };
+        (beside - 2.0 * EDGE - right - 12.0).max(200.0)
     }
 
     /// The toolbar folds the layouts into a drop-down and Export into More:
@@ -226,7 +239,8 @@ impl MapView {
         // Narrower with text in it: room for the count and ×.
         // Beside an open inspector on a laptop there's room for the
         // toolbar on one row only with a short box: it gives way first.
-        let tight = compact && ui.available_width() < ONE_ROW;
+        // Judged by the room with the inspector open, picked card or not.
+        let tight = compact && ui.available_width() - self.toolbar_slack < ONE_ROW;
         let width = match (self.search.is_empty(), compact) {
             _ if tight => 72.0,
             (true, false) => 200.0,
@@ -288,10 +302,14 @@ impl MapView {
                         .selected(self.side)
                         .corner_radius(crate::theme::R_PILL),
                 )
-                .on_hover_text("The findings, worst first: open Layers to see them all")
+                .on_hover_text("The findings, worst first: Layers, at ACTION ITEMS")
                 .clicked()
             {
-                self.side = !self.side;
+                if self.side {
+                    self.side = false;
+                } else {
+                    self.open_side_at(super::sidebar::SideJump::Actions);
+                }
             }
         }
         widgets::named_menu(ui, "More", |ui| {

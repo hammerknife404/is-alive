@@ -233,6 +233,8 @@ pub struct MapView {
     swept: Vec<(std::net::Ipv4Addr, u32)>,
     /// The Layers panel (sites, roles, findings) is open; shut until asked for.
     side: bool,
+    /// The section Layers brings into view next frame, if one.
+    side_jump: Option<sidebar::SideJump>,
     /// Spot checks run from cards, with their results.
     runs: CardRuns,
     /// The layout mode picked; None until one is (then Sites when the map
@@ -326,6 +328,10 @@ pub struct MapView {
     controls_in_menu: bool,
     /// How wide Layers, Legend and Export were last frame.
     right_w: f32,
+    /// How much wider the toolbar's row is this frame than it would be with
+    /// the inspector open: it folds by that narrower room, so picking a card
+    /// doesn't change it.
+    toolbar_slack: f32,
     /// Re-layout was clicked this frame: Undo names the step for it.
     relaid: bool,
     /// A test runs in its own tab (Sources::busy), as of this frame.
@@ -1746,7 +1752,7 @@ impl MapView {
             self.legend_size = Vec2::ZERO;
         }
         self.zoom_controls(ui, rect, beside);
-        self.links_pill(ui, beside);
+        self.pills(ui, beside);
         self.save_button(ui, beside);
     }
 }
