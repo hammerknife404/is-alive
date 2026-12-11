@@ -1,5 +1,5 @@
-//! The window's frame around the tabs: the title bar (the app's name, the
-//! site switcher, Report and Full scan), the status bar (this machine's
+//! The window's frame around the tabs: the title bar (the site switcher
+//! and the open nav row's tools), the status bar (this machine's
 //! addresses, Refresh, what's running) and Settings. The nav is in nav.rs.
 
 use crate::job::Job;
@@ -17,8 +17,7 @@ const STATUS_H: f32 = 28.0;
 pub(crate) const CONTENT_MARGIN: i8 = 8;
 
 impl App {
-    /// The title bar: the app's name and the site switcher on the left,
-    /// Report and Full scan on the right.
+    /// The title bar: the site switcher, then the open nav row's tools.
     pub(crate) fn title_bar(&mut self, ui: &mut egui::Ui) {
         let bar = egui::Panel::top("title")
             .exact_size(TITLE_H)

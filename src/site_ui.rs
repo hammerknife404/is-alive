@@ -173,7 +173,9 @@ impl App {
                 }
                 if ui
                     .button("Site report…")
-                    .on_hover_text("This site's visit on one web page, for the client or the ticket")
+                    .on_hover_text(
+                        "This site's visit on one web page, for the client or the ticket",
+                    )
                     .clicked()
                 {
                     report = true;
