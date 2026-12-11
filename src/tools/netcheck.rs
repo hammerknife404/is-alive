@@ -251,11 +251,14 @@ pub fn gateway_ports(gateway: Option<&str>, off: bool) -> Option<GatewayPorts> {
         tool: "Port Check",
         started: now.clone(),
         ended: now,
+        // Short lines: the output reads like a run's, on a small window too.
         text: format!(
-            "Full scan didn't check the gateway's ports ({gw}): Mgmt ports is Off in Subnet \
-             Sweep's Options, the choice for a network you mustn't port-scan, so nothing was \
-             sent to them. Set it to Smart or All hosts to have Full scan check them, or check \
-             them in Port Check.\n{PORTS_SKIPPED}\n"
+            "Full scan didn't check the gateway's ports ({gw}).\n\
+             Mgmt ports is Off in Subnet Sweep's Options:\n\
+             a network you mustn't port-scan.\n\
+             To check them, set it to Smart or All hosts,\n\
+             or use Port Check.\n\
+             {PORTS_SKIPPED}\n"
         ),
         // No target: Run again can't port-scan it.
         table: None,

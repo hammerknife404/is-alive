@@ -1830,7 +1830,7 @@ The steps run across the top of the window: done ones ticked in green, this one 
 | Results log | Every run in Results. Off by default: it can include other clients' hosts and domains, so the row lists its targets for you to check | off |
 | Tech notes | The Notes tab, redacted (the row says how much) | off |
 | Card notes | The notes on the live map's cards, redacted, each with its card's name, role, IP and MAC (`card-notes.json`) | on when there are any |
-| Claude skills | The two skills themselves (about 650 KB), for a Claude that doesn't have them installed | on |
+| Claude skills | The two skills themselves (about 700 KB), for a Claude that doesn't have them installed | on |
 
 The zip also holds `manifest.json` (what each file is, this computer's LAN, gateway and WAN, and the answers to `/mapnetwork`'s questions) and `prompt.txt`, the kickoff prompt.
 

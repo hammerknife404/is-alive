@@ -479,7 +479,7 @@ impl BundleTool {
             };
             if ui
                 .add_enabled(!picking, open.min_size(egui::vec2(0.0, ROW_H)))
-                .on_hover_text("Pick backups, exports or last visit's map (.dc.html); they open in Configs and on the Map too")
+                .on_hover_text("Pick backups, exports or last visit's map (.dc.html); they open in Config Export and on the Map too")
                 .clicked()
             {
                 ask = Some(Ask::OpenConfigs);
@@ -800,7 +800,7 @@ impl BundleTool {
             };
             let clicked = ui
                 .add_enabled(pick.is_some(), egui::Button::new(label))
-                .on_hover_text("Hide the selected text (Ctrl+R). Notes' redactions apply here too")
+                .on_hover_text("Hide the selected text (Ctrl+R). Notes' redactions apply here too.")
                 .clicked();
             if (clicked || shortcut)
                 && let Some(p) = pick
