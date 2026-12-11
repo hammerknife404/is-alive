@@ -18,7 +18,7 @@ One name per tool, the same in the nav, the title-bar strip, the inspector butto
 | Utilities | Subnet Calc, Domain join |
 | VISIT | Full scan, Claude Handoff, Site report |
 
-The `TABS` table in `src/main.rs` holds the tool names. Results' stored run names (`log.rs`) are a file format: changing one needs an alias for old `results.json` files.
+The `TABS` table in `src/main.rs` holds the tool names. Results' stored run names (`log.rs`) are a file format: changing one needs an alias for old `results.json` files. Where a stored name differs from the nav's (`Lookup`), `log::shown_name` maps it for the screen; a test keeps the two in step.
 
 ## Run bar and status row
 
@@ -54,13 +54,13 @@ The `TABS` table in `src/main.rs` holds the tool names. Results' stored run name
 
 ## The inspector
 
-A device reads the same wherever it's picked (Subnet Sweep's host, the Map's card): a header with its kind, a ⋯ that holds what the right-click menu holds, then **Ping · Port Check · Traceroute · SNMP**, then **Web · SSH · RDP** only when that port is known open (Web also when ports weren't checked). Warnings first, details that don't repeat the header, open ports before the long explanations. Copy items in one order: name, IP, MAC, vendor, **Copy all details**.
+A device reads the same wherever it's picked (Subnet Sweep's host, the Map's card): a header with its kind, a ⋯ that holds what the right-click menu holds, then **Ping · Port Check · Traceroute · SNMP**, then **Web · SSH · RDP** only when that port is known open (Subnet Sweep also offers Web when it didn't check the ports). Warnings first, details that don't repeat the header, open ports before the long explanations. Copy items in one order: name, IP, MAC, vendor, **Copy all details**.
 
 ## Windows, popovers and dialogs
 
 - **Windows over the app** (Claude Handoff, Site report, the manual, a certificate): `widgets::window`. Compact title bar, centred when it opens, closed by × or Esc, and while it's open Esc is the window's, never the run's behind it. A tall body scrolls so the button row stays on screen at 620 × 400. The commit button is `widgets::primary`, bottom right.
 - **Popovers** (Settings, Help, Which port): `widgets::popover_header`, the name in strong text and a × at the right; tall ones scroll.
-- **Modal dialogs:** the title in strong text; the verb names the action ("Clear map", "Switch, don't save"); destructive commits in red text; **Cancel** is always the word.
+- **Modal dialogs:** the title in strong text; the verb names the action ("Clear map", "Stop them and switch", "Close anyway"); destructive commits in red text (`widgets::bad`); **Cancel** is always the word. Not settled yet: the order of a dialog's buttons, and when a two-click `widgets::confirm_button` does instead of a dialog.
 - **Toasts:** `widgets::toast`. A confirmation goes in 2.4 s; an error stays 7 s and holds under the pointer, wrapped to the window.
 
 ## Tick boxes
