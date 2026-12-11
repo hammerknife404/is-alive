@@ -195,19 +195,26 @@ impl App {
                     ui.separator();
                     let wan = match (i.wan, self.info_job.is_some(), self.wan_asked) {
                         (Some(w), ..) => Some(w.to_string()),
-                        (None, true, _) => Some("looking up…".into()),
+                        (None, true, _) if narrow => Some("WAN …".into()),
+                        (None, true, _) => Some("WAN looking up…".into()),
                         (None, false, true) => None,
-                        (None, false, false) if narrow => Some("WAN not looked up".into()),
-                        (None, false, false) => Some("not looked up".into()),
+                        (None, false, false) if narrow => None,
+                        (None, false, false) => Some("WAN not looked up".into()),
                     };
-                    let r = ui.label(item("WAN", wan));
+                    let r = match wan {
+                        Some(w) if w.starts_with("WAN ") => ui.label(w),
+                        w => ui.label(item("WAN", w)),
+                    };
                     if let Some(w) = i.wan {
                         crate::clip::value_menu(&r, &w.to_string());
                     }
-                    r.on_hover_text(
+                    r.on_hover_text(if !self.wan_asked && i.wan.is_none() {
+                        "Public IP: not looked up yet (Settings turns the lookup on start off). \
+                         Refresh or a Full scan looks it up via OpenDNS."
+                    } else {
                         "Public IP, looked up via OpenDNS on start (unless Settings turns it off), \
-                         on Refresh or a Full scan",
-                    );
+                         on Refresh or a Full scan"
+                    });
                     if self.info_job.is_some() {
                         ui.weak("Refresh");
                     } else if status_link(ui, "Refresh".into(), "status refresh", None)

@@ -241,7 +241,8 @@ impl App {
                 // VISIT and TOOLS scroll together, with no bar, when the
                 // window is too short for them all (620 × 400 at the least):
                 // Settings, Help and the fold button below stay put, and a
-                // strip of its own under the rows says there are more.
+                // strip of its own over and under the rows says there are
+                // more that way.
                 let row = row_height(labels) + 2.0;
                 let foot = 3.0 * row + 11.0;
                 let id = egui::Id::new("nav rows");
@@ -252,7 +253,11 @@ impl App {
                 } else {
                     0.0
                 };
-                let room = (avail - strip).max(row);
+                let room = (avail - 2.0 * strip).max(row);
+                let above = (strip > 0.0).then(|| {
+                    ui.allocate_exact_size(vec2(ui.available_width(), strip), Sense::hover())
+                        .0
+                });
                 // The lit row is brought into view when the tab changes
                 // (Ctrl+digit, a jump from another tool) or the nav first draws.
                 let moved = ui.data(|d| d.get_temp::<Tab>(id.with("lit"))) != Some(self.tab);
@@ -319,8 +324,13 @@ impl App {
                         running_dots(ui, &dots);
                     });
                 ui.data_mut(|d| d.insert_temp(id.with("content"), rows.content_size.y));
-                if strip > 0.0 {
-                    more_below(ui, &rows);
+                if let Some(above) = above {
+                    more(ui, above, rows.state.offset.y > 1.0, false);
+                    let hidden =
+                        rows.content_size.y - rows.inner_rect.height() - rows.state.offset.y;
+                    let (below, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), strip), Sense::hover());
+                    more(ui, below, hidden > 1.0, true);
                 }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
@@ -497,44 +507,32 @@ impl App {
     }
 }
 
-/// The strip under the nav's rows on a window too short for them all.
+/// The strips over and under the nav's rows on a window too short for them all.
 const MORE_H: f32 = 14.0;
 
-/// With no scroll bar, a short window would hide the last rows without a
-/// sign: a chevron in a strip of its own under them says there's more
-/// (scroll the rows for it). Nothing in the strip once the end is in view.
-fn more_below<R>(ui: &mut egui::Ui, out: &egui::scroll_area::ScrollAreaOutput<R>) {
-    let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), MORE_H), Sense::hover());
-    // Scrolled down: the rows above fade in under the top edge, so the
-    // first one showing doesn't read as the first there is.
-    if out.state.offset.y > 1.0 {
-        let view = out.inner_rect;
-        let bg = ui.visuals().panel_fill;
-        let h = 10.0;
-        for k in 0..5 {
-            let t = k as f32 / 5.0;
-            let band = Rect::from_min_size(
-                egui::pos2(view.left(), view.top() + h * t),
-                vec2(view.width(), h / 5.0 + 0.5),
-            );
-            ui.painter()
-                .rect_filled(band, 0.0, bg.gamma_multiply(0.9 * (1.0 - t)));
-        }
-    }
-    let hidden = out.content_size.y - out.inner_rect.height() - out.state.offset.y;
-    if hidden <= 1.0 {
+/// With no scroll bar, a short window would hide rows without a sign: a
+/// chevron in a strip of its own over or under them says there are more
+/// that way (scroll the rows for them), with a hairline between it and
+/// the rows. An empty strip once that end is in view.
+fn more(ui: &egui::Ui, strip: Rect, hidden: bool, below: bool) {
+    if !hidden {
         return;
     }
     let p = ui.painter();
+    let edge = if below {
+        strip.top() + 0.5
+    } else {
+        strip.bottom() - 0.5
+    };
     p.hline(
         strip.x_range().shrink(6.0),
-        strip.top() + 0.5,
+        edge,
         egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
     );
     p.text(
         strip.center(),
         Align2::CENTER_CENTER,
-        "▾",
+        if below { "▾" } else { "▴" },
         FontId::proportional(theme::BODY),
         ui.visuals().weak_text_color(),
     );

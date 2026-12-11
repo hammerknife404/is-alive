@@ -117,7 +117,7 @@ Five parts, the same on every tab:
 | Where | What's there |
 |---|---|
 | **Top**: the title bar | The site you're working on (**● Scratch ▾** until you make one; a long name is cut with …, whole on hover), then the tools of the nav row you're in, to switch between them |
-| **Left**: the nav | **VISIT** (Full scan, Claude Handoff, Site report) at the top, then **TOOLS**: six rows of tools, a dot on a row with one running (on a short window both scroll, and a **▾** under them says there are more); **Settings** and **Help** at the foot. **Tab** moves through the rows, ringed as it goes |
+| **Left**: the nav | **VISIT** (Full scan, Claude Handoff, Site report) at the top, then **TOOLS**: six rows of tools, a dot on a row with one running (on a short window both scroll, and a **▴** above them or a **▾** under them says there are more that way); **Settings** and **Help** at the foot. **Tab** moves through the rows, ringed as it goes |
 | **Middle** | The tab you're on: its run bar, **Options**, the status row and the results |
 | **Right**: the inspector | What you picked on a tab with things to pick: a device in Sweep, a card on the Map |
 | **Bottom**: the status bar | This computer's LAN address, gateway, the switch port it's plugged into (**Which port?** until it's known), the domain it's joined to and its public (WAN) address, **Refresh**; what's running and the version on the right, with **Update: v…** beside it when a newer release is out |
