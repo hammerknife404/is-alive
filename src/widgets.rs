@@ -352,6 +352,21 @@ pub fn window<R>(
     out
 }
 
+/// The top line of a popover (Settings, Help, Which port): its name,
+/// strong, whatever `add` puts beside it, and a × at the right that closes
+/// it (as a click outside or Esc does).
+pub fn popover_header(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).strong());
+        add(ui);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::inspector::icon_button(ui, "×", "Close (Esc)").clicked() {
+                ui.close();
+            }
+        });
+    });
+}
+
 /// Esc was pressed now and nothing before a run wants it.
 pub fn esc_stops_run(ctx: &egui::Context) -> bool {
     let n = ctx.cumulative_pass_nr();

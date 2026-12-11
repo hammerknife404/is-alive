@@ -20,7 +20,7 @@ This manual describes **is-alive 0.43.0**, and is built into the app: **Help** a
 6. [Traceroute](#6-traceroute)
 7. [Subnet Sweep](#7-subnet-sweep)
 8. [DNS Lookup](#8-dns-lookup)
-9. [Advanced (mail and domain health)](#9-advanced-mail-and-domain-health)
+9. [Domain Health (mail and domain)](#9-domain-health-mail-and-domain)
 10. [Config Export](#10-config-export)
 11. [Map](#11-map)
 12. [Notes](#12-notes)
@@ -117,7 +117,7 @@ Five parts, the same on every tab:
 | Where | What's there |
 |---|---|
 | **Top**: the title bar | The site you're working on (**● Scratch ▾** until you make one; a long name is cut with …, whole on hover), then the tools of the nav row you're in, to switch between them |
-| **Left**: the nav | **VISIT** (Full scan, Claude Handoff, Report) at the top, then **TOOLS**: six rows of tools, a dot on a row with one running (on a short window they scroll, and a fade at the bottom says there are more); **Settings** and **Help** at the foot. **Tab** moves through the rows, ringed as it goes |
+| **Left**: the nav | **VISIT** (Full scan, Claude Handoff, Site report) at the top, then **TOOLS**: six rows of tools, a dot on a row with one running (on a short window both scroll, and a **▾** under them says there are more); **Settings** and **Help** at the foot. **Tab** moves through the rows, ringed as it goes |
 | **Middle** | The tab you're on: its run bar, **Options**, the status row and the results |
 | **Right**: the inspector | What you picked on a tab with things to pick: a device in Sweep, a card on the Map |
 | **Bottom**: the status bar | This computer's LAN address, gateway, the switch port it's plugged into (**Which port?** until it's known), the domain it's joined to and its public (WAN) address, **Refresh**; what's running and the version on the right, with **Update: v…** beside it when a newer release is out |
@@ -127,27 +127,27 @@ The first time it opens, is-alive takes 1120 × 720, or the whole screen on a sm
 ### The title bar (top)
 
 - **The site** at the top left (**● Scratch ▾** until you make one): the client site you're working on. Its menu switches sites, makes and renames them, and opens **Claude Handoff…**, which gathers the visit for Claude. See [Sites](#sites) below and [Claude Handoff](#19-claude-handoff).
-- **The open row's tools** to its right, starting in line with the tab's content (just right of the nav), so they sit over the run bar they switch; with the nav folded to a rail, just after the site. A nav row with more than one tool (Connectivity holds Ping, Ports, Traceroute and Speed) shows them here side by side, the one on screen lit: one click from Ping to Ports. Each has its icon and name, or only its icon in a window under 1100 points wide; hover one for its name and what it does. A row with one tool (Map) shows nothing here.
+- **The open row's tools** to its right, starting in line with the tab's content (just right of the nav), so they sit over the run bar they switch; with the nav folded to a rail, just after the site. A nav row with more than one tool (Connectivity holds Ping, Port Check, Traceroute and Speed Test) shows them here side by side, the one on screen lit: one click from Ping to Port Check. Each has its icon and name, or only its icon in a window under 1100 points wide; hover one for its name, what it does and its **Ctrl** shortcut. A row with one tool (Map) shows nothing here.
 
 ### The nav (left)
 
-- **VISIT**, at the top: the three things a visit ends with.
+- **VISIT**, at the top: the visit as a whole.
   - **Full scan** runs a quick health check of this network ([below](#full-scan)). Faint while a tool is running.
   - **Claude Handoff** gathers the visit for Claude, step by step ([Claude Handoff](#19-claude-handoff)).
-  - **Report** puts the visit on one web page ([Site report](#site-report)).
+  - **Site report** puts the visit on one web page ([Site report](#site-report)).
 - **TOOLS** under it: thirteen tools in six rows. Click a row for its tools; it opens on the one you used last in it, and its tools switch in the title bar.
 
   | Row | Its tools |
   |---|---|
-  | **Connectivity** | Ping, Ports (Port Check), Traceroute, Speed (Speed Test) |
-  | **Discover** | Sweep (Subnet Sweep), Configs (Config Export) |
-  | **DNS & mail** | Lookup (DNS Lookup, with WHOIS), Domains (Advanced: mail and domain health) |
+  | **Connectivity** | Ping, Port Check, Traceroute, Speed Test |
+  | **Discover** | Subnet Sweep, Config Export |
+  | **DNS & mail** | DNS Lookup (with WHOIS), Domain Health (mail and domain) |
   | **Map** | Map |
   | **Notes & results** | Notes, Results |
   | **Utilities** | Subnet Calc, Domain join |
 
-  The tools' labels are short; this manual uses their full names, as in brackets above. Hover a row for what it holds and each tool's shortcut (**Ctrl+1** … **Ctrl+9** for the first nine, **Ctrl+0** for Results), which goes straight to that tool.
-- **Open or folded.** The nav is open, with each row's icon and name, in any window 1100 points wide or more, on every tab. In a narrower window it folds to a rail of icons, a line in place of the **VISIT** and **TOOLS** headings. Hover an icon for its name. **Fold** / **Open** at the foot of the nav keeps it the way you set it; set it back the way the window would have it and it follows the window's width again. In a very short window the tool rows scroll.
+  The app names each tool as this manual does. Hover a row for what it holds and each tool's shortcut (**Ctrl+1** … **Ctrl+9** for the first nine, **Ctrl+0** for Results), which goes straight to that tool.
+- **Open or folded.** The nav is open, with each row's icon and name, in any window 1100 points wide or more, on every tab. In a narrower window it folds to a rail of icons, a line in place of the **VISIT** and **TOOLS** headings. Hover an icon for its name. **Fold** / **Open** at the foot of the nav keeps it the way you set it; set it back the way the window would have it and it follows the window's width again. In a very short window the rows under **VISIT** and **TOOLS** scroll (with the mouse wheel or two fingers), and the one you're on is brought into view when you change tools.
 - **Each tool's icon has a colour of its own**, in every theme: thirteen tools, thirteen colours, as light and as strong as that theme's Map colours, so a tool is quick to spot in the rail and is the same colour wherever you learnt it. Settings, Help and Fold are in the text's colour.
 - **A pulsing dot** on a row means one of its tools is running. Runs keep going when you switch tabs, so you can start a sweep, look at the map, and come back.
 - **Settings** at the foot of the nav: theme, network options and where the app keeps its files. See [Settings and themes](#17-settings-and-themes).
@@ -181,7 +181,7 @@ All the testing tabs work the same way:
 4. **The results** below. Before the first run, a short explanation says what to do.
 5. **The inspector** on the right, where a tab has things to pick (a device in [Subnet Sweep](#7-subnet-sweep), a card on the [Map](#selecting-cards)): the picked item's details and what you can do with it. On a small window it floats over the results instead of squeezing them, and **Esc** closes it.
 
-**Enter** in the main field starts a run, and **Esc** stops it (so does **■ Stop**, which replaces Start while a run is going). One press of Esc does one thing: if you were typing in a box, it only leaves the box; if a menu is open, it only closes the menu; if the inspector floats over the results, it only closes the inspector. Only an Esc with none of those stops the run. A target that won't read (a typo in the range or host) says what's wrong and leaves the last run's results as they were, and a run's report and its row in Results name what it ran on, even if you've typed the next target in the box since. A small spinner turns while it works. It holds still while the window is behind another one, so a ping left running for hours doesn't keep redrawing the window. Copies and saves confirm themselves with a short message at the bottom of the window.
+**Enter** in the main field starts a run, and **Esc** stops it (so does **■ Stop**, which replaces Start while a run is going). One press of Esc does one thing: if you were typing in a box, it only leaves the box; if a menu is open, it only closes the menu; if a window is open over the app (the Claude Handoff, the Site report, the manual, a certificate), it only closes the window (the top one, if there are two); if the inspector floats over the results, it only closes the inspector. Only an Esc with none of those stops the run. A target that won't read (a typo in the range or host) says what's wrong and leaves the last run's results as they were, and a run's report and its row in Results name what it ran on, even if you've typed the next target in the box since. A small spinner turns while it works. It holds still while the window is behind another one, so a ping left running for hours doesn't keep redrawing the window. Copies and saves confirm themselves with a short message at the bottom of the window.
 
 Every text box has a right-click menu with **Cut**, **Copy**, **Paste** and **Select all** (see [Copying and pasting](#copying-and-pasting)).
 
@@ -279,7 +279,7 @@ When every check is done and the sweep found something, the **Map** tab glows br
 
 ### Site report
 
-**Report** (in the nav, under **VISIT**) puts the visit on one web page: for the client, the ticket or the next technician. It's made from what the other tabs already hold, so a Full scan, a backup opened in Config Export and a few notes are enough for a complete document. It opens in any browser, and the browser's **Print → Save as PDF** makes the PDF.
+**Site report** (in the nav, under **VISIT**, or the site menu's **Site report…**) puts the visit on one web page: for the client, the ticket or the next technician. It's made from what the other tabs already hold, so a Full scan, a backup opened in Config Export and a few notes are enough for a complete document. It opens in any browser, and the browser's **Print → Save as PDF** makes the PDF.
 
 | Field or row | What it's for |
 |---|---|
@@ -290,7 +290,7 @@ When every check is done and the sweep found something, the **Map** tab glows br
 | **Infrastructure** | Every gateway, switch, access point, server and printer: role, IP, MAC, vendor, what it plugs into (and the port), open ports, flags and the note on its card. A role or an uplink that is-alive worked out, not read from a backup or a config, is marked *inferred*; point at the word for what it was worked out from |
 | **Clients** | Every client the map knows, **whatever Clients shows on the map**, with what it's connected to |
 | **Tech notes** | The Notes tab, photos included. Notes are redacted only where you marked a value in Notes (and the loaded configs' secrets): they aren't scanned for anything else. If the notes, or the card notes of the rows ticked (**Infrastructure**, **Clients**), still hold full MAC addresses, `DOMAIN\user` logons or share paths, or pasted scan output (XML), a ⚠ line above **Save report…** says how many of each, so you can mark them or untick the row; unticking clears it |
-| **Test results** | Every run in Results. Off by default: like the Claude Handoff's, it can hold other clients' hosts, so the row lists its targets for you to check |
+| **Results log** | Every run in Results. Off by default: like the Claude Handoff's, it can hold other clients' hosts, so the row lists its targets for you to check |
 
 At the top of the page, tiles count the devices, the findings by severity and the changes. The last tile says where the data came from: **Scanned from** with the LAN, gateway and WAN of the sweep on the live map when it has one (where this computer was when the sweep ran), else **This report was made on** with this computer's own, which says nothing about the site when you save the report back at the office. A section with nothing in it is left out, and so is a column no device has a value for (no MAC column for a map Claude drew, no Site column for one site). A plan, a training map or an example says so under the title, as it does on the Map tab.
 
@@ -462,7 +462,7 @@ The status row counts **open** ports and how many were scanned; a progress bar s
 
 ### Certificates
 
-With **Certificates** ticked, each open port that speaks TLS gets a **Certificate** column: who the certificate is for, who issued it, how long it has left, and whether this computer trusts it. These ports are read: HTTPS (443, 8443, 9443), SSL-VPN portals (4433, 4443, 10443), LDAPS (636, 3269), mail over TLS (465, 993, 995), DNS over TLS (853), WinRM over HTTPS (5986), and the web admin of a Synology (5001) or Proxmox (8006). An open port that isn't a known service is tried as well and shows a certificate only if it answers in TLS. When the run has UDP ports the column is headed **Details** and holds the UDP answers too; certificates are read over TCP only. Known plain-text services (SSH, HTTP, SMB, RDP) aren't tried, and nor is SMTP on 25 or 587, which only starts TLS after a command (the **Domains** tab's SMTP check covers that).
+With **Certificates** ticked, each open port that speaks TLS gets a **Certificate** column: who the certificate is for, who issued it, how long it has left, and whether this computer trusts it. These ports are read: HTTPS (443, 8443, 9443), SSL-VPN portals (4433, 4443, 10443), LDAPS (636, 3269), mail over TLS (465, 993, 995), DNS over TLS (853), WinRM over HTTPS (5986), and the web admin of a Synology (5001) or Proxmox (8006). An open port that isn't a known service is tried as well and shows a certificate only if it answers in TLS. When the run has UDP ports the column is headed **Details** and holds the UDP answers too; certificates are read over TCP only. Known plain-text services (SSH, HTTP, SMB, RDP) aren't tried, and nor is SMTP on 25 or 587, which only starts TLS after a command (the **Domain Health** tab's SMTP check covers that).
 
 | The cell reads | Meaning |
 |---|---|
@@ -764,7 +764,7 @@ Big websites behind CDNs (Google, Microsoft, Cloudflare) legitimately answer dif
 
 ---
 
-## 9. Advanced (mail and domain health)
+## 9. Domain Health (mail and domain)
 
 **What it's for:** checking a domain's email and DNS setup the way the rest of the internet sees it: whether mail gets delivered, whether others can send mail pretending to be the domain, and whether anything is broken or about to expire.
 
@@ -1747,11 +1747,12 @@ At the bottom of Settings, **Remove everything is-alive saved…** is for a clie
 
 | Keys | Where | What it does |
 |---|---|---|
-| **Ctrl+1** … **Ctrl+9** | Anywhere | Ping, Port Check, Traceroute, Subnet Sweep, DNS Lookup, Advanced, Config Export, Map, Notes |
-| **Ctrl+0** | Anywhere | Results |
+| **Ctrl+1** … **Ctrl+9** | Anywhere but a dialog | Ping, Port Check, Traceroute, Subnet Sweep, DNS Lookup, Domain Health, Config Export, Map, Notes |
+| **Ctrl+0** | Anywhere but a dialog | Results |
 | **F1** | Anywhere | Open the manual at the chapter about this tab (same as **Help → This tab**) |
 | **Enter** | A tool's field | Start the run |
-| **Esc** | While a tool runs | Stop the run (once no text box, menu or floating inspector has it) |
+| **Esc** | A window over the app (Claude Handoff, Site report, the manual, a certificate) | Close it (the top one; once no text box or menu has the Esc) |
+| **Esc** | While a tool runs | Stop the run (once no text box, menu, window or floating inspector has it) |
 | **Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+A** | Any text box | Copy, cut, paste, select all (also on the right-click menu) |
 | **Ctrl+C** | Selected text anywhere | Copy it |
 | **Ctrl+B / Ctrl+I / Ctrl+E** | Notes | Bold / italic / code |
@@ -1773,7 +1774,7 @@ At the bottom of Settings, **Remove everything is-alive saved…** is for a clie
 | **N** | Map, one card selected | Write or edit its note |
 | **Ctrl+Enter** / **Esc** | A card's note | Save it / leave it as it was |
 
-On a Mac, **⌘** takes the place of **Ctrl**. Speed Test and Subnet Calc have no number shortcut.
+On a Mac, **⌘** takes the place of **Ctrl**. Speed Test, Subnet Calc and Domain join have no number shortcut; hover a tool in the title bar or a row in the nav for its shortcut.
 
 | Mouse | Where | What it does |
 |---|---|---|
@@ -1932,9 +1933,9 @@ sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
 | Every ping times out, browsing works | ICMP blocked on the way: use **TCP** mode, port 443 |
 | Port Check: everything *filtered* | A firewall between you and the device, or the device is off |
 | Sweep finds few devices on a remote subnet | Only ping counts past a router, and firewalls drop it |
-| Advanced: SMTP says port 25 is probably blocked | The ISP or office firewall blocks outbound mail: normal, not the domain's fault |
+| Domain Health: SMTP says port 25 is probably blocked | The ISP or office firewall blocks outbound mail: normal, not the domain's fault |
 | DNS Lookup's WHOIS: *Cannot reach …:43* | The network blocks outbound TCP port 43: try from another network |
-| Advanced: blacklists *couldn't check* | Those lists refuse public resolvers: set **Options › Resolver** to the office's DNS |
+| Domain Health: blacklists *couldn't check* | Those lists refuse public resolvers: set **Options › Resolver** to the office's DNS |
 | Speed Test blocked or 403 | Web filtering, or Cloudflare rate-limiting: use **Download a file** with a server from **Servers** |
 | Map empty | Nothing seen yet: **Scan this network**, or open a backup in Config Export |
 | Status bar WAN says *unknown* | No internet, or OpenDNS blocked; *not looked up* means it's turned off in Settings |

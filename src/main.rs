@@ -494,12 +494,16 @@ impl App {
         }
     }
 
-    /// Ctrl+1 … Ctrl+9 for the first nine tabs, Ctrl+0 for Results; F1
-    /// opens the manual at this tab's chapter.
+    /// Ctrl+1 … Ctrl+9 for the first nine tabs, Ctrl+0 for Results (not
+    /// while a dialog is open); F1 opens the manual at this tab's chapter.
     fn tab_keys(&mut self, ui: &mut egui::Ui) {
         use egui::Key::*;
         if ui.input_mut(|inp| inp.consume_key(egui::Modifiers::NONE, F1)) {
             self.manual.show(manual::chapter_of(self.tab));
+        }
+        // Not behind a dialog: what it asks is about the tab it opened on.
+        if ui.ctx().memory(|m| m.top_modal_layer().is_some()) {
+            return;
         }
         let keys = [Num0, Num1, Num2, Num3, Num4, Num5, Num6, Num7, Num8, Num9];
         for (n, (tab, ..)) in TABS.iter().enumerate() {

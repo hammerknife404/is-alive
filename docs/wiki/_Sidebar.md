@@ -6,7 +6,7 @@
 - [[Traceroute|Traceroute]]
 - [[Subnet Sweep|Subnet-Sweep]]
 - [[DNS Lookup|DNS-Lookup]]
-- [[Advanced|Advanced]]
+- [[Domain Health|Advanced]]
 - [[Config Export|Config-Export]]
 - [[Map|Map]]
 - [[Notes|Notes]]

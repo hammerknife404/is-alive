@@ -479,10 +479,12 @@ impl App {
             .align(egui::RectAlign::RIGHT_END)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
+                widgets::popover_header(ui, "Settings", |_| {});
+                ui.separator();
                 // A menu stops at the window's edge: scroll rather than cut
                 // off the end at a small window. The popup starts at egui's
                 // default area size (400 high), so the height is asked for.
-                let room = (ui.ctx().content_rect().height() - 80.0).max(200.0);
+                let room = (ui.ctx().content_rect().height() - 120.0).max(160.0);
                 // Room for the scroll bar beside the settings, not over
                 // the ends of their rows.
                 let scroll = &mut ui.spacing_mut().scroll;
@@ -503,6 +505,22 @@ const MORE_H: f32 = 14.0;
 /// (scroll the rows for it). Nothing in the strip once the end is in view.
 fn more_below<R>(ui: &mut egui::Ui, out: &egui::scroll_area::ScrollAreaOutput<R>) {
     let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), MORE_H), Sense::hover());
+    // Scrolled down: the rows above fade in under the top edge, so the
+    // first one showing doesn't read as the first there is.
+    if out.state.offset.y > 1.0 {
+        let view = out.inner_rect;
+        let bg = ui.visuals().panel_fill;
+        let h = 10.0;
+        for k in 0..5 {
+            let t = k as f32 / 5.0;
+            let band = Rect::from_min_size(
+                egui::pos2(view.left(), view.top() + h * t),
+                vec2(view.width(), h / 5.0 + 0.5),
+            );
+            ui.painter()
+                .rect_filled(band, 0.0, bg.gamma_multiply(0.9 * (1.0 - t)));
+        }
+    }
     let hidden = out.content_size.y - out.inner_rect.height() - out.state.offset.y;
     if hidden <= 1.0 {
         return;

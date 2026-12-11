@@ -72,8 +72,12 @@ impl App {
                         .find(|t| t.0 == *tab)
                         .copied()
                         .unwrap_or((*tab, "", ""));
+                    let hover = match crate::nav::key_of(*tab) {
+                        Some(k) => format!("{name}: {tip}\n\n{k}"),
+                        None => format!("{name}: {tip}"),
+                    };
                     if strip_button(ui, *tab, name, self.tab == *tab, names)
-                        .on_hover_text(format!("{name}: {tip}"))
+                        .on_hover_text(hover)
                         .clicked()
                     {
                         self.tab = *tab;
@@ -103,7 +107,9 @@ impl App {
     }
 
     /// The status bar: LAN, gateway and WAN on the left; what's running,
-    /// a newer release and the version on the right.
+    /// a newer release and the version on the right. Whatever can be
+    /// clicked (the port, the domain, Refresh, what's running, Update) is
+    /// drawn as a link, the one look for them all.
     pub(crate) fn footer(&mut self, ui: &mut egui::Ui) {
         let frame =
             egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(8, 0));
@@ -113,26 +119,22 @@ impl App {
             .show(ui, |ui| {
                 ui.horizontal_centered(|ui| {
                     let i = &self.info;
-                    let na = || "unknown".to_string();
                     // Under 1100 the words before the addresses go (their
                     // hovers say them), so a 620-wide window still has room
-                    // for what's running on the right.
+                    // for what's running on the right. A value that isn't
+                    // an address keeps a short word, so it isn't a bare
+                    // "?" or "none".
                     let narrow = ui.ctx().content_rect().width() < crate::nav::OPEN_FROM;
-                    let word = |w: &str| {
-                        if narrow {
-                            String::new()
-                        } else {
-                            format!("{w} ")
-                        }
+                    let item = |w: &str, v: Option<String>| match (v, narrow) {
+                        (Some(v), true) => v,
+                        (Some(v), false) => format!("{w} {v}"),
+                        (None, true) => format!("{w} ?"),
+                        (None, false) => format!("{w} unknown"),
                     };
                     // Each address copies bare from its right-click menu.
                     let lan = i.lan.map(|(ip, bits)| format!("{ip}/{bits}"));
                     let r = ui
-                        .label(format!(
-                            "{}{}",
-                            word("LAN"),
-                            lan.clone().unwrap_or_else(na)
-                        ))
+                        .label(item("LAN", lan.clone()))
                         .on_hover_text("This computer's LAN address");
                     if let Some(v) = &lan {
                         crate::clip::value_menu(&r, v);
@@ -140,11 +142,7 @@ impl App {
                     ui.separator();
                     let gw = i.gateway.map(|g| g.to_string());
                     let r = ui
-                        .label(format!(
-                            "{}{}",
-                            word("Gateway"),
-                            gw.clone().unwrap_or_else(na)
-                        ))
+                        .label(item("Gateway", gw.clone()))
                         .on_hover_text("Default gateway");
                     if let Some(v) = &gw {
                         crate::clip::value_menu(&r, v);
@@ -155,7 +153,8 @@ impl App {
                     let i = &self.info;
                     // What the right-hand side will take: measured first, so
                     // the domain gives way to it rather than overlap it.
-                    let running = self.running_names();
+                    let running = self.running_items();
+                    let names: Vec<&str> = running.iter().map(|r| r.0).collect();
                     let font = egui::TextStyle::Body.resolve(ui.style());
                     let w = |s: &str| {
                         ui.painter()
@@ -166,109 +165,109 @@ impl App {
                     let running_text = match (narrow, running.len()) {
                         (_, 0) => String::new(),
                         (true, n) => format!("{n} running"),
-                        (false, _) => format!("{} running", running.join(", ")),
+                        (false, _) => format!("{} running", names.join(", ")),
                     };
+                    let update = match &self.update {
+                        Some(crate::update::Found::Newer(r)) => Some(r.clone()),
+                        _ => None,
+                    };
+                    let update_text = update.as_ref().map(|r| format!("Update: v{}", r.version));
                     let right = w(&format!("v{VERSION}"))
                         + if running_text.is_empty() {
                             0.0
                         } else {
                             w(&running_text) + 30.0
                         }
-                        + if self.update.is_some() { 110.0 } else { 0.0 };
+                        + update_text.as_deref().map_or(0.0, |t| w(t) + 16.0);
                     // The domain this computer is joined to; a click opens its tab.
                     // A long name gives way (…) so WAN and Refresh stay on a
                     // small window; the hover has it whole.
                     let room = (ui.available_width() - 200.0 - right).max(60.0);
-                    let bar = ui.max_rect();
-                    let label = ui
-                        .allocate_ui(egui::vec2(room, ui.available_height()), |ui| {
-                            ui.add(
-                                egui::Label::new(format!(
-                                    "{}{}",
-                                    word("Domain"),
-                                    self.join.short()
-                                ))
-                                .truncate(),
-                            )
-                        })
-                        .inner;
-                    // The bar's whole height is the target, not the text's.
-                    let hit = egui::Rect::from_x_y_ranges(label.rect.x_range(), bar.y_range());
-                    let domain = ui
-                        .interact(hit, ui.id().with("status domain"), egui::Sense::click())
-                        .on_hover_text(self.join.tip())
-                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let domain = status_link(
+                        ui,
+                        domain_text(&self.join.short(), narrow),
+                        "status domain",
+                        Some(room),
+                    )
+                    .on_hover_text(self.join.tip());
                     if domain.clicked() {
                         self.tab = crate::Tab::Join;
                     }
                     ui.separator();
                     let wan = match (i.wan, self.info_job.is_some(), self.wan_asked) {
-                        (Some(w), ..) => w.to_string(),
-                        (None, true, _) => "looking up…".into(),
-                        (None, false, true) => na(),
-                        (None, false, false) => "not looked up".into(),
+                        (Some(w), ..) => Some(w.to_string()),
+                        (None, true, _) => Some("looking up…".into()),
+                        (None, false, true) => None,
+                        (None, false, false) if narrow => Some("WAN not looked up".into()),
+                        (None, false, false) => Some("not looked up".into()),
                     };
-                    let r = ui.label(format!("{}{wan}", word("WAN")));
+                    let r = ui.label(item("WAN", wan));
                     if let Some(w) = i.wan {
                         crate::clip::value_menu(&r, &w.to_string());
                     }
                     r.on_hover_text(
                         "Public IP, looked up via OpenDNS on start (unless Settings turns it off), \
-                         on Refresh or a full scan",
+                         on Refresh or a Full scan",
                     );
-                    if ui
-                        .add_enabled(
-                            self.info_job.is_none(),
-                            // As tall as the bar, so drawn as a link: a framed
-                            // button would touch both its edges.
-                            egui::Button::new(
-                                egui::RichText::new("Refresh").color(ui.visuals().hyperlink_color),
-                            )
-                            .frame(false),
-                        )
+                    if self.info_job.is_some() {
+                        ui.weak("Refresh");
+                    } else if status_link(ui, "Refresh".into(), "status refresh", None)
                         .on_hover_text("Re-read LAN, gateway and domain, look up the public IP")
                         .clicked()
                     {
                         self.refresh_info(ui.ctx());
                         self.join.check(ui.ctx(), false);
                     }
+                    let mut go = None;
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.weak(format!("v{VERSION}"));
-                        if let Some(crate::update::Found::Newer(r)) = &self.update {
+                        if let (Some(r), Some(text)) = (&update, update_text) {
                             ui.separator();
-                            let link = ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(format!("Update: v{}", r.version))
-                                        .color(widgets::ok())
-                                        .underline()
-                                        .small(),
-                                )
-                                .selectable(false),
-                            );
-                            // The bar's whole height is the target, as for
-                            // Domain: the small text alone is a sliver.
-                            let hit = egui::Rect::from_x_y_ranges(link.rect.x_range(), bar.y_range());
-                            let update = ui
-                                .interact(hit, ui.id().with("status update"), egui::Sense::click())
-                                .on_hover_text(format!(
-                                    "Version {} is out (this is v{VERSION}). Opens its release page; \
-                                 nothing is downloaded.",
+                            let link = status_link(ui, text, "status update", None).on_hover_text(
+                                format!(
+                                    "Version {} is out (this is v{VERSION}). Opens its release \
+                                     page; nothing is downloaded.",
                                     r.version
-                                ))
-                                .on_hover_cursor(egui::CursorIcon::PointingHand);
-                            if update.clicked() {
+                                ),
+                            );
+                            if link.clicked() {
                                 ui.ctx().open_url(egui::OpenUrl::new_tab(&r.url));
                             }
                         }
                         if !running.is_empty() {
                             ui.separator();
-                            ui.label(&running_text)
-                                .on_hover_text(format!("{} running", running.join(", ")));
+                            let one = running.len() == 1;
+                            let r = status_link(ui, running_text.clone(), "status running", None)
+                                .on_hover_text(if one {
+                                    format!("{} running: click to open it", names[0])
+                                } else {
+                                    format!("{} running: click to open one", names.join(", "))
+                                });
+                            if one {
+                                if r.clicked() {
+                                    go = Some(running[0].1);
+                                }
+                            } else {
+                                egui::Popup::menu(&r)
+                                    .align(egui::RectAlign::TOP_END)
+                                    .show(|ui| {
+                                        for (name, to) in &running {
+                                            if ui.button(*name).clicked() {
+                                                go = Some(*to);
+                                            }
+                                        }
+                                    });
+                            }
                             let (dot, _) =
                                 ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
                             ui.painter().circle_filled(dot.center(), 3.0, widgets::ok());
                         }
                     });
+                    match go {
+                        Some(Some(tab)) => self.tab = tab,
+                        Some(None) => self.bundle.open = true,
+                        None => {}
+                    }
                 });
             });
     }
@@ -292,14 +291,6 @@ impl App {
         {
             text = p.to_string();
         }
-        let text = egui::RichText::new(text);
-        let text = if heard.is_some() || listening {
-            text
-        } else {
-            text.color(ui.visuals().hyperlink_color)
-        };
-        let label = ui.add(egui::Label::new(text).selectable(false));
-        let hit = egui::Rect::from_x_y_ranges(label.rect.x_range(), ui.max_rect().y_range());
         let tip = match heard {
             Some(h) => format!(
                 "{} (heard via {}{}). Click for VLANs, management address and more, or to listen again.",
@@ -313,10 +304,7 @@ impl App {
             ),
             None => crate::tools::whichport::TIP.to_string(),
         };
-        let r = ui
-            .interact(hit, ui.id().with("status port"), egui::Sense::click())
-            .on_hover_text(tip)
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let r = status_link(ui, text, "status port", None).on_hover_text(tip);
         if let Some(p) = heard.and_then(|h| h.n.port.clone()) {
             crate::clip::value_menu(&r, &p);
         }
@@ -328,31 +316,44 @@ impl App {
         egui::Popup::from_toggle_button_response(&r)
             .align(egui::RectAlign::TOP_START)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| self.port.ui(ui, lan, known.as_ref()));
+            .show(|ui| {
+                let top = ui.cursor().min;
+                self.port.ui(ui, lan, known.as_ref());
+                // A × at the right of its title line, as Settings and Help
+                // have.
+                let at = egui::Rect::from_min_size(
+                    egui::pos2(ui.min_rect().right() - 22.0, top.y - 2.0),
+                    egui::vec2(22.0, 22.0),
+                );
+                if ui
+                    .put(at, |ui: &mut egui::Ui| {
+                        crate::inspector::icon_button(ui, "×", "Close (Esc)")
+                    })
+                    .clicked()
+                {
+                    ui.close();
+                }
+            });
     }
 
-    /// The names of the tools running now, for the status bar.
-    fn running_names(&self) -> Vec<&'static str> {
-        let mut names: Vec<&'static str> = TABS
+    /// What's running now, for the status bar: each tool's name and its
+    /// tab (none for the Claude Handoff, whose window it opens).
+    fn running_items(&self) -> Vec<(&'static str, Option<crate::Tab>)> {
+        let mut items: Vec<(&'static str, Option<crate::Tab>)> = TABS
             .iter()
             .filter(|(tab, ..)| self.tab_running(*tab))
-            .map(|t| t.1)
+            .map(|t| (t.1, Some(t.0)))
             .collect();
         if self.bundle.is_running() {
-            names.push("Claude Handoff");
+            items.push(("Claude Handoff", None));
         }
-        names
+        items
     }
 
     /// Settings, opened from the nav: appearance, the network, the Map and
     /// where the app keeps its files.
     pub(crate) fn settings_ui(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(320.0);
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new("is-alive").heading().strong());
-            ui.weak(format!("v{VERSION}"));
-        });
-        ui.separator();
         // General first: where files go, what the app sends on start.
         // How it looks comes after.
         self.files_settings(ui);
@@ -624,6 +625,7 @@ fn strip_button(
     };
     let p = ui.painter();
     p.rect_filled(rect, crate::theme::R_CONTROL, fill);
+    focus_ring(ui, &r, rect);
     let icon = egui::Rect::from_center_size(
         egui::pos2(rect.left() + 10.0 + 9.0, rect.center().y),
         egui::Vec2::splat(18.0),
@@ -651,6 +653,62 @@ fn strip_button(
         );
     }
     r
+}
+
+/// What the status bar says of the domain: "Domain corp.example.com"; under
+/// 1100 wide, the name alone, or a short state ("no domain", "Domain ?").
+fn domain_text(short: &str, narrow: bool) -> String {
+    match short {
+        _ if !narrow => format!("Domain {short}"),
+        "none" | "none (registered)" => "no domain".into(),
+        "unknown" | "not checked" => "Domain ?".into(),
+        "checking…" => "Domain …".into(),
+        _ => short.into(),
+    }
+}
+
+/// A clickable item in the status bar: link-coloured text, underlined
+/// under the pointer, the bar's whole height its target, ringed when
+/// reached with Tab. `room`: the widest it goes, cut with … past that.
+fn status_link(ui: &mut egui::Ui, text: String, id: &str, room: Option<f32>) -> egui::Response {
+    let bar = ui.max_rect();
+    let colour = ui.visuals().hyperlink_color;
+    let label = egui::Label::new(egui::RichText::new(text).color(colour))
+        .selectable(false)
+        .truncate();
+    let label = match room {
+        Some(w) => {
+            ui.allocate_ui(egui::vec2(w, ui.available_height()), |ui| ui.add(label))
+                .inner
+        }
+        None => ui.add(label),
+    };
+    let hit = egui::Rect::from_x_y_ranges(label.rect.x_range(), bar.y_range());
+    let r = ui
+        .interact(hit, ui.id().with(id), egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if r.hovered() {
+        ui.painter().hline(
+            label.rect.x_range(),
+            label.rect.bottom(),
+            egui::Stroke::new(1.0, colour),
+        );
+    }
+    focus_ring(ui, &r, hit.expand2(egui::vec2(3.0, -2.0)));
+    r
+}
+
+/// Reached with Tab: ringed, as egui rings its own widgets and the nav
+/// rings its rows.
+fn focus_ring(ui: &egui::Ui, r: &egui::Response, rect: egui::Rect) {
+    if r.has_focus() {
+        ui.painter().rect_stroke(
+            rect,
+            crate::theme::R_CONTROL,
+            ui.visuals().selection.stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
 }
 
 fn framed<'a>(ui: &egui::Ui, b: egui::Button<'a>) -> egui::Button<'a> {
