@@ -455,6 +455,25 @@ pub fn segmented<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
         .inner
 }
 
+/// A tick box with `theme::R_TICK` corners: egui rounds it as it does a
+/// button, and at a button's radius a 14-point box reads as a radio button.
+pub fn tick(ui: &mut Ui, enabled: bool, b: egui::Checkbox<'_>) -> egui::Response {
+    let before = ui.visuals().widgets.clone();
+    let w = &mut ui.visuals_mut().widgets;
+    for s in [
+        &mut w.noninteractive,
+        &mut w.inactive,
+        &mut w.hovered,
+        &mut w.active,
+        &mut w.open,
+    ] {
+        s.corner_radius = egui::CornerRadius::same(crate::theme::R_TICK);
+    }
+    let r = ui.add_enabled(enabled, b);
+    ui.visuals_mut().widgets = before;
+    r
+}
+
 /// The label of a button that opens a menu: its name and the one arrow
 /// the app uses for that.
 pub fn menu_label(label: &str) -> String {
@@ -1283,7 +1302,11 @@ pub fn warning(ui: &mut Ui, text: &str) -> egui::Response {
 pub fn sentence(text: &str) -> std::borrow::Cow<'_, str> {
     let first = text.split_whitespace().next();
     match first {
-        Some(w) if w.trim_end_matches(',').chars().all(|c| c.is_ascii_lowercase()) => {
+        Some(w)
+            if w.trim_end_matches(',')
+                .chars()
+                .all(|c| c.is_ascii_lowercase()) =>
+        {
             let mut s = String::with_capacity(text.len());
             s.push(text.as_bytes()[0].to_ascii_uppercase() as char);
             s.push_str(&text[1..]);
@@ -1690,7 +1713,10 @@ mod tests {
         assert_eq!(sentence("could not resolve x: y"), "Could not resolve x: y");
         assert_eq!(sentence("timed out"), "Timed out");
         assert_eq!(sentence("Already one"), "Already one");
-        assert_eq!(sentence("example.com doesn't answer"), "example.com doesn't answer");
+        assert_eq!(
+            sentence("example.com doesn't answer"),
+            "example.com doesn't answer"
+        );
         assert_eq!(sentence("mDNS is off"), "mDNS is off");
         assert_eq!(sentence("dsregcmd: failed"), "dsregcmd: failed");
         assert_eq!(sentence("no, not that"), "No, not that");
@@ -1780,9 +1806,16 @@ mod tests {
                 windows_take_esc(ui.ctx());
                 let behind = ui.input(|i| i.key_pressed(egui::Key::Escape));
                 seen.push((esc_stops_run(ui.ctx()), behind));
-                window(ui.ctx(), "test", "Test", &mut open, |w| w, |ui| {
-                    ui.label("Over the app");
-                });
+                window(
+                    ui.ctx(),
+                    "test",
+                    "Test",
+                    &mut open,
+                    |w| w,
+                    |ui| {
+                        ui.label("Over the app");
+                    },
+                );
                 note_esc_owners(ui.ctx());
             });
             out.textures_delta.clear();

@@ -359,32 +359,38 @@ impl App {
         self.files_settings(ui);
         ui.separator();
         ui.label(egui::RichText::new("Network").strong());
-        if ui
-            .checkbox(
+        if widgets::tick(
+            ui,
+            true,
+            egui::Checkbox::new(
                 &mut self.look.wan_on_start,
                 "Look up the public IP on start",
-            )
-            .on_hover_text(
-                "One DNS query to OpenDNS when the app opens, for the WAN address in the \
-                 status bar. Off, nothing leaves this machine until you run something (Refresh \
-                 or a full scan look it up).",
-            )
-            .changed()
+            ),
+        )
+        .on_hover_text(
+            "One DNS query to OpenDNS when the app opens, for the WAN address in the \
+             status bar. Off, nothing leaves this machine until you run something (Refresh \
+             or a Full scan look it up).",
+        )
+        .changed()
         {
             theme::save(&self.look);
         }
         ui.horizontal(|ui| {
-            if ui
-                .checkbox(
+            if widgets::tick(
+                ui,
+                true,
+                egui::Checkbox::new(
                     &mut self.look.updates_on_start,
                     "Check for updates on start",
-                )
-                .on_hover_text(
-                    "Asks GitHub for the latest release when the app opens (one HTTPS \
+                ),
+            )
+            .on_hover_text(
+                "Asks GitHub for the latest release when the app opens (one HTTPS \
                      request). A newer one shows in the status bar with a link; nothing is \
                      downloaded.",
-                )
-                .changed()
+            )
+            .changed()
             {
                 theme::save(&self.look);
             }
@@ -424,10 +430,13 @@ impl App {
         });
         ui.separator();
         ui.label(egui::RichText::new("Map").strong());
-        if ui
-            .checkbox(&mut self.look.map_note, "Show the accuracy note")
-            .on_hover_text("The note over the Map on how to get an accurate one")
-            .changed()
+        if widgets::tick(
+            ui,
+            true,
+            egui::Checkbox::new(&mut self.look.map_note, "Show the accuracy note"),
+        )
+        .on_hover_text("The note over the Map on how to get an accurate one")
+        .changed()
         {
             theme::save(&self.look);
         }
@@ -568,16 +577,16 @@ impl crate::App {
             }
         });
         let mut by_site = self.look.save_by_site;
-        if ui
-            .add_enabled(
-                self.look.save_dir.is_some(),
-                egui::Checkbox::new(&mut by_site, "A folder for each site"),
-            )
-            .on_hover_text(
-                "Inside it, a folder named after the open site (made on the first save), so \
+        if widgets::tick(
+            ui,
+            self.look.save_dir.is_some(),
+            egui::Checkbox::new(&mut by_site, "A folder for each site"),
+        )
+        .on_hover_text(
+            "Inside it, a folder named after the open site (made on the first save), so \
                  each client's files stay together. Scratch saves straight into the folder",
-            )
-            .changed()
+        )
+        .changed()
         {
             self.look.save_by_site = by_site;
             self.save_dir_changed();

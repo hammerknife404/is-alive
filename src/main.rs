@@ -844,10 +844,14 @@ impl App {
             });
             if let Some(p) = &other {
                 ui.add_space(4.0);
-                ui.checkbox(
-                    &mut remove_profile,
-                    "Also the folder an earlier, installed run of is-alive left in this \
-                     computer's profile",
+                widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(
+                        &mut remove_profile,
+                        "Also the folder an earlier, installed run of is-alive left in this \
+                         computer's profile",
+                    ),
                 )
                 .on_hover_text(p.display().to_string());
             }
