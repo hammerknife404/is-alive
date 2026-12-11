@@ -1,5 +1,5 @@
 //! Tech notes: a Markdown scratchpad for the visit. Whatever leaves the
-//! editor (autosave, Copy, Save, Site Bundle) is the sanitized text, and
+//! editor (autosave, Copy, Save, Claude Handoff) is the sanitized text, and
 //! the editor highlights every value that will be redacted. The raw text
 //! lives only in memory: after a restart the notes come back sanitized.
 //!
@@ -59,7 +59,7 @@ pub struct NotesTool {
     ov: redact::Overrides,
     /// (hash of text and overrides, hits) so the regexes run once per edit.
     cache: RefCell<(u64, Vec<Hit>)>,
-    /// The same for the sanitized text (preview, status, Site Bundle).
+    /// The same for the sanitized text (preview, status, Claude Handoff).
     clean: RefCell<(u64, (String, Vec<Hit>))>,
     /// `clean` with its photos put back, for the Preview drawn every frame:
     /// by the same key and the photos held, so megabytes of photo data
@@ -615,7 +615,7 @@ impl NotesTool {
     }
 
     /// The technician's own redact and keep calls (and the loaded
-    /// configs' secrets), for the Site Bundle and the Map's card notes.
+    /// configs' secrets), for the Claude Handoff and the Map's card notes.
     pub fn overrides(&self) -> &redact::Overrides {
         &self.ov
     }

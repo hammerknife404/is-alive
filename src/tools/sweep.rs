@@ -594,15 +594,23 @@ impl SweepTool {
         // wrap to a row of its own.
         let gap = ui.spacing().item_spacing.x;
         let start_w = run_button_width(ui);
-        let count_w = count
+        let own_w = count
             .as_ref()
-            .map_or(0.0, |(t, ..)| {
-                text_width(ui, t).max(text_width(ui, COUNT_ROOM))
-            })
+            .map_or(0.0, |(t, ..)| text_width(ui, t))
+            .min(COUNT_MAX);
+        let mut count_w = count
+            .as_ref()
+            .map_or(0.0, |_| own_w.max(text_width(ui, COUNT_ROOM)))
             .min(COUNT_MAX);
         let import_w = text_width(ui, IMPORT) + 2.0 * ui.spacing().button_padding.x;
-        let room = ui.available_width()
+        let mut room = ui.available_width()
             - (widgets::LEAD_W + start_w + count_w + import_w + 5.0 * gap + 2.0);
+        // Narrow: the count gives up its spare room before Import scan…
+        // gives up the row.
+        if room < FIELD_MIN && room + (count_w - own_w) >= FIELD_MIN {
+            room += count_w - own_w;
+            count_w = own_w;
+        }
         let one_row = room >= FIELD_MIN;
         let w = if one_row {
             room.min(520.0)
@@ -1916,6 +1924,12 @@ impl SweepTool {
         self.probed = 254;
         self.run_started = None;
         self.browsed = true;
+        // The router at .1, so the table shows it marked as the gateway.
+        self.local = HostInfo {
+            gateway: Some(Ipv4Addr::new(192, 0, 2, 1)),
+            lan: Some((Ipv4Addr::new(192, 0, 2, 2), 24)),
+            ..Default::default()
+        };
         let host = |last: u8, name: Option<&str>, mac: Option<Mac>| Host {
             ip: Ipv4Addr::new(192, 0, 2, last),
             rtt: Some(0.4 + last as f64 / 100.0),
@@ -3124,7 +3138,7 @@ mod tests {
         assert_eq!(row_copies(&full, "  ")[2].1, mac::fmt(&mac(7)));
     }
 
-    /// The Site Bundle's Clients setting reaches the inventory: a phone,
+    /// The Claude Handoff's Clients setting reaches the inventory: a phone,
     /// laptop or PC's name (often a person's) becomes the UniFi export's
     /// token for its MAC, or goes; the gateway, gear and NAS keep theirs.
     #[test]

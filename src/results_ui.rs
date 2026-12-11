@@ -61,8 +61,7 @@ pub fn summarise(e: &log::Entry) -> String {
                 .count()
         })
     };
-    let plural =
-        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
+    let plural = widgets::plural;
     match e.tool {
         "Port Check" => format!(
             "{} open of {} checked",
@@ -677,11 +676,15 @@ impl App {
         let gap = 6.0;
         let pad = 2.0 * ui.spacing().button_padding.x;
         let width = |t: &str| button_width(ui, t) + pad;
-        let mut right_w = width("Copy") + width("Save…") + 2.0 * gap;
+        let mut guess = width("Copy") + width("Save…") + 2.0 * gap;
         if done.is_some() {
-            right_w +=
-                width(&widgets::menu_label("Export")) + width("Remove: sure?") + 2.0 * gap + 12.0;
+            guess += width(&widgets::menu_label("Export")) + width("Remove") + 2.0 * gap + 12.0;
         }
+        // As wide as it was last frame (Remove: sure? is wider), so the
+        // group ends flush with the right edge.
+        let right_id = egui::Id::new("results_right_w");
+        let right_w = ui.data(|d| d.get_temp::<f32>(right_id)).unwrap_or(guess);
+        let mut drawn: Option<egui::Rect> = None;
         let mut act = None;
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing = vec2(gap, gap);
@@ -718,8 +721,9 @@ impl App {
                 if room >= right_w {
                     ui.add_space(room - right_w);
                 }
-                if ui
-                    .button("Copy")
+                let copy = ui.button("Copy");
+                drawn = Some(copy.rect);
+                if copy
                     .on_hover_text(if diff.is_some() {
                         "Copy the comparison as text"
                     } else if table_view {
@@ -753,8 +757,20 @@ impl App {
                         act = Some(4);
                     }
                 }
+                // The last button's right edge, on the row it ended on.
+                let end = ui.cursor().min.x - ui.spacing().item_spacing.x;
+                if let Some(r) = drawn.as_mut() {
+                    r.max.x = end.max(r.max.x);
+                }
             });
         });
+        if let Some(r) = drawn {
+            let w = r.width().ceil();
+            if (w - right_w).abs() > 0.5 {
+                ui.data_mut(|d| d.insert_temp(right_id, w));
+                ui.ctx().request_repaint();
+            }
+        }
         let full = || match (&diff, done) {
             (Some((.., text)), _) => text.clone(),
             // The table as it shows: tab-separated rows, for a spreadsheet.

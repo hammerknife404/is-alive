@@ -350,14 +350,12 @@ pub fn note(ui: &mut Ui, text: &str) {
 }
 
 /// Web ports a device's own page may answer on, in the order a page is
-/// looked for: (port, scheme, what goes after the address).
-const WEB: [(u16, &str, &str); 6] = [
+/// looked for: (port, scheme, what goes after the address). The same
+/// three as a Map card's Web, so both inspectors offer it alike.
+const WEB: [(u16, &str, &str); 3] = [
     (443, "https", ""),
     (8443, "https", ":8443"),
-    (4433, "https", ":4433"),
     (80, "http", ""),
-    (8080, "http", ":8080"),
-    (5000, "http", ":5000"),
 ];
 
 /// A web port is known open: the inspector offers Web.
@@ -419,8 +417,7 @@ mod tests {
         assert_eq!(web_url(ip, &[22, 80]), "http://192.0.2.1");
         assert_eq!(web_url(ip, &[80, 443]), "https://192.0.2.1");
         assert_eq!(web_url(ip, &[8443]), "https://192.0.2.1:8443");
-        assert_eq!(web_url(ip, &[22, 4433]), "https://192.0.2.1:4433");
-        assert!(web_open(&[22, 8080]) && !web_open(&[22, 3389]));
+        assert!(web_open(&[22, 8443]) && !web_open(&[22, 3389]));
     }
 
     #[test]
