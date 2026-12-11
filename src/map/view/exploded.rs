@@ -30,6 +30,20 @@ fn tier(z: Zone) -> usize {
         .unwrap_or(TIERS.len() - 1)
 }
 
+/// Where Flat | Exploded | 3D's row ends on the right, and its top, in the
+/// canvas `place`: above the zoom buttons, or left of Save where a narrow
+/// canvas puts Save above them. A legend laid out above the corner's
+/// controls stops short of it too.
+pub(super) fn explode_row(place: Rect) -> (f32, f32) {
+    match tabs::toggle_rect(place) {
+        Some(save) if save.max.y < place.max.y - 30.0 => (save.min.x - 6.0, save.min.y),
+        _ => (
+            place.max.x - 10.0,
+            place.max.y - 10.0 - 2.0 * crate::theme::TARGET_H - 8.0,
+        ),
+    }
+}
+
 impl MapView {
     /// The map is drawn opened up (or is on its way there or back).
     pub(super) fn exploded(&self) -> bool {
@@ -327,12 +341,7 @@ impl MapView {
     /// right, how far it's spread, how far split, and (in 3D) Spin.
     pub(super) fn explode_controls(&mut self, ui: &mut Ui, place: Rect) {
         let h = crate::theme::TARGET_H;
-        // Left of Save, where a narrow canvas puts it above the zoom
-        // buttons too.
-        let (right, y) = match tabs::toggle_rect(place) {
-            Some(save) if save.max.y < place.max.y - 30.0 => (save.min.x - 6.0, save.min.y),
-            _ => (place.max.x - 10.0, place.max.y - 10.0 - 2.0 * h - 8.0),
-        };
+        let (right, y) = explode_row(place);
         // Each segment its name and widgets::segmented's padding; 3D gives
         // way first when room is short (its key still works).
         let font = egui::TextStyle::Button.resolve(ui.style());

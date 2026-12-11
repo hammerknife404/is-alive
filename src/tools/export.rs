@@ -906,7 +906,9 @@ impl ExportTool {
         widgets::status_row(
             ui,
             |ui| {
-                ui.label(egui::RichText::new(r.headline()).strong());
+                // Cut short, not covered, where the row lays out its
+                // right side first.
+                ui.add(egui::Label::new(egui::RichText::new(r.headline()).strong()).truncate());
             },
             |ui| {
                 // Right to left: Save JSON…, then Copy.
