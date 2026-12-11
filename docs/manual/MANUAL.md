@@ -234,9 +234,9 @@ On a window under 1100 points wide the words *LAN*, *Gateway*, *Port*, *Domain* 
 
 ### Which port am I on?
 
-A managed switch announces itself on every port every 30 to 60 seconds: its name, which port this is, the port's VLANs and the switch's management address. **Which port am I on?** listens for that, so you don't have to trace a cable to find the drop. Click **Port** (or **Which port?**) in the status bar, then **Listen**.
+A managed switch announces itself on every port every 30 to 60 seconds: its name, which port this is, the port's VLANs and the switch's management address. **Which port am I on?** listens for that, so you don't have to trace a cable to find the drop. Click **Port** (or **Which port?**) in the status bar, then **▶ Listen**.
 
-- **It only listens.** Nothing is sent: it waits for the switch's own **LLDP** or **CDP** announcement on the wired adapter (the one with this computer's LAN address, else the first with a link), for up to 65 seconds, and stops at the first one heard. A countdown shows how long is left; **Stop** ends it. It isn't a running test, so a Full scan can run meanwhile.
+- **It only listens.** Nothing is sent: it waits for the switch's own **LLDP** or **CDP** announcement on the wired adapter (the one with this computer's LAN address, else the first with a link), for up to 65 seconds, and stops at the first one heard. A countdown shows how long is left; **■ Stop** ends it. It isn't a running test, so a Full scan can run meanwhile.
 - **Plug in a cable.** Wi-Fi never carries these announcements. With no wired adapter, or one with no link (no light on the port: a dead drop or a port that's shut down), it says so straight away. It still works on a drop that gave no address, since the switch announces itself on the wire either way.
 - **What you see:**
 
@@ -247,16 +247,16 @@ A managed switch announces itself on every port every 30 to 60 seconds: its name
 | **Port desc.** | The port's description, often the patch-panel or room label |
 | **VLAN** / **Voice VLAN** | The port's untagged VLAN, and the voice VLAN a phone on it would use |
 | **VLAN names** | The VLANs the switch named on the port (*20 Staff, 30 Voice*) |
-| **Management** | The switch's management address: what to browse to, or ask over SNMP |
+| **Management** | The switch's management address: what to browse to (**Web** beside it opens it in the browser, over https), or ask over SNMP |
 | **PoE** | What the switch says about power on the port (*class 4, 25.5 W allocated*) |
 | **Model** | The switch's description or platform |
 | **Chassis ID** | The switch's own ID, often its MAC |
 
-  Under them, how it was heard (*Heard over LLDP on eth0 (raw socket) after 23 s*). Each line copies from its right-click menu.
+  Under them, how it was heard (*Heard over LLDP on eth0 (raw socket) after 23 s*). Each line copies from its right-click menu. An attempt that named no port says why in place of the lines: amber for what the wire or switch said (nothing heard, no wired link), red for what kept it from listening or asking, plain grey when you stopped it.
 - **Every attempt is logged** as a **Switch port** run in [Results](#16-results), nothing-heard ones too, with the reason. If the cable comes out mid-listen it says the capture broke off, not that the switch is silent. The newest one that named a port is what the status bar shows for the site (hover it for when it was heard, perhaps on an earlier visit; listening again with nothing heard, or no wired link, clears it), and what the [Claude Handoff](#19-claude-handoff)'s inventory records as where the scanner was plugged in, so the map can draw it.
 - **How it listens.** On **Windows** through **Npcap**, the capture driver Wireshark uses, if it's installed (is-alive loads it from Windows' own `System32\Npcap` folder when you press Listen, and doesn't need it otherwise). The capture isn't promiscuous: the adapter still ignores frames meant for other computers. The one change is that while the capture is open, Npcap lets all *multicast* frames through to it (its *all multicast* receive filter), because an adapter otherwise drops multicast to addresses nothing on the computer asked for, and the switch's announcement goes to one of those. That lasts only for the listen: when it ends (at the first announcement, after 65 seconds, or on Stop) is-alive sets the filter back before closing the capture, and Npcap drops it with the capture anyway; nothing about the adapter is saved. If Npcap was installed to let only administrators capture, it says so: run is-alive as administrator, or reinstall Npcap without that option. On **Linux** with a raw socket when is-alive has the *CAP_NET_RAW* capability (or runs with sudo); otherwise, if **lldpd** or **systemd-networkd** is already running, it reads what they heard (`lldpcli`, `networkctl lldp`). When none of these can, it says what would make it work: run is-alive with sudo, or give it the capability. It never suggests installing or starting lldpd, which would announce this computer to every switch it's plugged into.
 - **Nothing heard** after 65 seconds means the switch doesn't announce: unmanaged switches never do, and a managed one can have LLDP and CDP turned off. That isn't a fault.
-- **Ask the switch over SNMP.** After an attempt that didn't name the port, type the address of a switch you know and press **Ask**: it asks that switch (UDP 161, with the community from the [SNMP section](#reading-a-device-over-snmp)) which of its ports has this computer's wired MAC in its forwarding table (BRIDGE-MIB, then Q-BRIDGE). It asks for that one MAC, never for the whole table. If the answer is the switch's uplink to another switch, ask that one next. Logged as a Switch port run too.
+- **Ask the switch over SNMP.** After an attempt that didn't name the port, type the address of a switch you know (the management address heard earlier at this site is filled in for you) and press **▶ Ask** or Enter: it asks that switch (UDP 161, with the community from the [SNMP section](#reading-a-device-over-snmp)) which of its ports has this computer's wired MAC in its forwarding table (BRIDGE-MIB, then Q-BRIDGE). It asks for that one MAC, never for the whole table. If the answer is the switch's uplink to another switch, ask that one next. Logged as a Switch port run too.
 
 ### Full scan
 
@@ -270,7 +270,7 @@ A managed switch announces itself on every port every 30 to 60 seconds: its name
 | Traceroute | The route to `1.1.1.1`, to show the way out to the internet |
 | DNS Lookup | `cloudflare.com` through this computer's own DNS settings |
 | Subnet Sweep | Every address on this computer's subnet, then the management ports of likely gear (**Mgmt ports** in Subnet Sweep's **Options**: **Smart** unless you change it), then the web page of each device with a web port open, for what it calls itself (over HTTPS, the certificate that page's own handshake shows is read too; where no page was read over HTTPS but 443, 8443 or 4433 is open, one handshake reads it and closes, nothing sent after it) |
-| Network checks | **Default gateways**: every adapter that's up with a default gateway, read from the system (nothing sent). Two that lead to different gateways are two ways out: a warning such as *Wi-Fi uses 198.51.100.1, not the wired 192.0.2.1: Wi-Fi traffic may bypass the firewall*. One adapter, or both on one gateway, is fine; a VPN's own route doesn't count. **VPN**: whether a VPN is connected and whether the internet goes through it, read from the system (nothing sent). A VPN is known by its adapter: its name or driver (WireGuard, OpenVPN, AnyConnect, GlobalProtect, FortiClient, NetExtender, Zscaler, Tailscale and others, or Windows' own VPN connections) or, on Linux, a tunnel device; one that's up with an IPv4 address counts. *No VPN is connected* (OK) names the adapter the internet goes out through. *Split tunnel* (OK): the VPN is up but the internet goes out locally; it lists the networks routed through the VPN (*Through wg0: 10.20.0.0/16, 172.16.5.0/24*, the first 8 and how many more), which tells you which of the far side's networks this computer can reach. A Linux VPN that keeps its routes in a table of its own (WireGuard's `wg-quick`, Tailscale) lists none, and that doesn't mean it carries none. *Full tunnel* (a warning): the internet goes out through the VPN, so HTTPS inspection, Path MTU and a Speed Test from here measure the VPN and its far end, not this site's internet: disconnect it and run Full scan again. **Captive portal**: one plain-HTTP request to `cp.cloudflare.com/generate_204`, which answers an empty *204 No Content*. Anything else (a redirect, a sign-in or terms page, a filter's block page) is a failure naming where it was sent and the page's title: sign in through a browser and run Full scan again. **HTTPS inspection**: whether a firewall or security software decrypts HTTPS and re-signs it, from the certificates three well-known sites present here (a known inspection product as their issuer, or one issuer on unrelated sites). A warning when it does; a failure when this computer doesn't trust the issuer, since browsers then show certificate errors. Behind a captive portal every site shows the portal's own certificate, so instead of calling that inspection (and telling you to install a certificate) it says the portal is answering and leaves HTTPS unjudged. **Clock**: how far this computer's clock is off, from a time server (or, where that's blocked, an HTTPS site's date): within 30 seconds is fine, past 5 minutes Active Directory sign-in fails. Only an answer to this request from a server that says it's synchronized counts, and it reads right past 2036. **Path MTU**: pings to `1.1.1.1` with *Don't Fragment* set, after a small one gets through (if even that doesn't, it says the MTU couldn't be measured). It tries a whole 1500-byte packet first; if that doesn't pass, a binary search between 1400 and 1500 bytes finds the exact largest packet that does (*1492 bytes is the largest packet that passes (1493 doesn't)*), in at most nine sizes. Under 1400 it says nothing from 1400 bytes up passed. 1.1.1.1 limits how often it answers, so each size is tried three times before it counts as lost, and one lost reply can't send the search the wrong way: the size just above the largest that passed, if it stayed silent, gets one more look before it's called a black hole. Where big packets vanish it takes up to about 30 seconds. The advice names the MTU to set and the TCP MSS that goes with it (40 bytes less). *Path MTU found* (OK): a router answered *fragmentation needed* above the largest size that passed, so connections adjust on their own (1492 is usual on PPPoE). *Silence above N bytes* (a warning): bigger packets vanish with no answer, an MTU black hole where pages half-load and VPNs and file copies stall; lower the MTU or clamp TCP MSS on the router, or let *fragmentation needed* through. When the way to 1.1.1.1 is a VPN adapter it says so, since a tunnel lowers the MTU. For a host across a VPN or a site-to-site tunnel, use Ping's [MTU mode](#path-mtu-to-a-host-mtu). **Wi-Fi** (only when the way out is Wi-Fi; behind a full-tunnel VPN the way out is the tunnel, so there's no Wi-Fi row: disconnect the VPN to see it): one snapshot of the network name (SSID), the access point's address (BSSID), band, channel and its width (*80 MHz wide*; on Windows the width the access point says it runs at), signal in dBm (from −67 up is good, to −75 fair, marginal for calls, below that weak) and the link rates this computer sends and receives at (*link Tx 780 / Rx 866.7 Mbit/s*). It's one moment, so it can't show roaming or a signal that comes and goes. **Nearby Wi-Fi** (with the Wi-Fi row): the access points this computer has heard, from the list the system already keeps (Windows' own list, or NetworkManager's on Linux), with each one's name, BSSID, channel and signal. Those on this connection's channel come first: they're its co-channel interference, sharing its airtime (on 2.4 GHz, channels under 5 apart overlap too and are listed next). It's reported, not judged, and says how long ago the newest entry was heard where Windows says (NetworkManager doesn't). Full scan never scans for networks itself: that makes the Wi-Fi radio hop channels, which would upset the pings and the trace running at the same time. To get a fresh list, open the Network checks run in **Results** and click **Scan Wi-Fi** under its buttons (faint while any test is running): the adapter scans for a few seconds (the connection can pause), and the list is logged as a **Wi-Fi scan** run, one row per access point (SSID, BSSID, band, channel, signal, and *yes* under *connected* for the one you're on). On Windows 11 24H2 and later Windows only gives the network name, access point and the nearby list to apps allowed location: if *Let desktop apps access your location* (Settings › Privacy & security › Location) is off, the checks say so and show what Windows still gave |
+| Network checks | **Default gateways**: every adapter that's up with a default gateway, read from the system (nothing sent). Two that lead to different gateways are two ways out: a warning such as *Wi-Fi uses 198.51.100.1, not the wired 192.0.2.1: Wi-Fi traffic may bypass the firewall*. One adapter, or both on one gateway, is fine; a VPN's own route doesn't count. **VPN**: whether a VPN is connected and whether the internet goes through it, read from the system (nothing sent). A VPN is known by its adapter: its name or driver (WireGuard, OpenVPN, AnyConnect, GlobalProtect, FortiClient, NetExtender, Zscaler, Tailscale and others, or Windows' own VPN connections) or, on Linux, a tunnel device; one that's up with an IPv4 address counts. *No VPN is connected* (OK) names the adapter the internet goes out through. *Split tunnel* (OK): the VPN is up but the internet goes out locally; it lists the networks routed through the VPN (*Through wg0: 10.20.0.0/16, 172.16.5.0/24*, the first 8 and how many more), which tells you which of the far side's networks this computer can reach. A Linux VPN that keeps its routes in a table of its own (WireGuard's `wg-quick`, Tailscale) lists none, and that doesn't mean it carries none. *Full tunnel* (a warning): the internet goes out through the VPN, so HTTPS inspection, Path MTU and a Speed Test from here measure the VPN and its far end, not this site's internet: disconnect it and run Full scan again. **Captive portal**: one plain-HTTP request to `cp.cloudflare.com/generate_204`, which answers an empty *204 No Content*. Anything else (a redirect, a sign-in or terms page, a filter's block page) is a failure naming where it was sent and the page's title: sign in through a browser and run Full scan again. **HTTPS inspection**: whether a firewall or security software decrypts HTTPS and re-signs it, from the certificates three well-known sites present here (a known inspection product as their issuer, or one issuer on unrelated sites). A warning when it does; a failure when this computer doesn't trust the issuer, since browsers then show certificate errors. Behind a captive portal every site shows the portal's own certificate, so instead of calling that inspection (and telling you to install a certificate) it says the portal is answering and leaves HTTPS unjudged. **Clock**: how far this computer's clock is off, from a time server (or, where that's blocked, an HTTPS site's date): within 30 seconds is fine, past 5 minutes Active Directory sign-in fails. Only an answer to this request from a server that says it's synchronized counts, and it reads right past 2036. **Path MTU**: pings to `1.1.1.1` with *Don't Fragment* set, after a small one gets through (if even that doesn't, it says the MTU couldn't be measured). It tries a whole 1500-byte packet first; if that doesn't pass, a binary search between 1400 and 1500 bytes finds the exact largest packet that does (*1492 bytes is the largest packet that passes (1493 doesn't)*), in at most nine sizes. Under 1400 it says nothing from 1400 bytes up passed. 1.1.1.1 limits how often it answers, so each size is tried three times before it counts as lost, and one lost reply can't send the search the wrong way: the size just above the largest that passed, if it stayed silent, gets one more look before it's called a black hole. Where big packets vanish it takes up to about 30 seconds. The advice names the MTU to set and the TCP MSS that goes with it (40 bytes less). *Path MTU found* (OK): a router answered *fragmentation needed* above the largest size that passed, so connections adjust on their own (1492 is usual on PPPoE). *Silence above N bytes* (a warning): bigger packets vanish with no answer, an MTU black hole where pages half-load and VPNs and file copies stall; lower the MTU or clamp TCP MSS on the router, or let *fragmentation needed* through. When the way to 1.1.1.1 is a VPN adapter it says so, since a tunnel lowers the MTU. For a host across a VPN or a site-to-site tunnel, use Ping's [MTU mode](#path-mtu-to-a-host-mtu). **Wi-Fi** (only when the way out is Wi-Fi; behind a full-tunnel VPN the way out is the tunnel, so there's no Wi-Fi row: disconnect the VPN to see it): one snapshot of the network name (SSID), the access point's address (BSSID), band, channel and its width (*80 MHz wide*; on Windows the width the access point says it runs at), signal in dBm (from −67 up is good, to −75 fair, marginal for calls, below that weak) and the link rates this computer sends and receives at (*link Tx 780 / Rx 866.7 Mbps*). It's one moment, so it can't show roaming or a signal that comes and goes. **Nearby Wi-Fi** (with the Wi-Fi row): the access points this computer has heard, from the list the system already keeps (Windows' own list, or NetworkManager's on Linux), with each one's name, BSSID, channel and signal. Those on this connection's channel come first: they're its co-channel interference, sharing its airtime (on 2.4 GHz, channels under 5 apart overlap too and are listed next). It's reported, not judged, and says how long ago the newest entry was heard where Windows says (NetworkManager doesn't). Full scan never scans for networks itself: that makes the Wi-Fi radio hop channels, which would upset the pings and the trace running at the same time. To get a fresh list, open the Network checks run in **Results** and click **Scan Wi-Fi** under its buttons (faint while any test is running): the adapter scans for a few seconds (the connection can pause), and the list is logged as a **Wi-Fi scan** run, one row per access point (SSID, BSSID, band, channel, signal, and *yes* under *connected* for the one you're on). On Windows 11 24H2 and later Windows only gives the network name, access point and the nearby list to apps allowed location: if *Let desktop apps access your location* (Settings › Privacy & security › Location) is off, the checks say so and show what Windows still gave |
 | Domain join | How this computer is joined (Active Directory, Entra ID, hybrid or a workgroup) and to which domain, from `dsregcmd /status` or `realm list`: see [Domain join](#15-domain-join) |
 
 In under a minute you know whether a problem is this computer, the local network, the router or the internet beyond it. Full scan is greyed out while another test is running (an inspector's SNMP read too); stop it or wait. The Speed Test isn't part of it: run that from its own tab.
@@ -322,9 +322,9 @@ Files dropped while Config Export is still reading others wait their turn and ar
 | **Host** | A name (`printer01`, `google.com`) or address (`192.168.1.1`, `2606:4700::1111`). A MAC address, or a name the last sweep or the Map saw with a MAC, makes it a **Wake** instead (below) |
 | **▶ Start / ■ Stop** | Start the run (or press Enter); stop it (or press Esc) |
 | **▶ Wake / ▶ Wake & wait** | (In Start's place when **Host** is a MAC) Send Wake-on-LAN; with an address known, then wait for the device to come up. A line beside it, in the **ICMP / TCP** switch's place, says what it will do |
-| **ICMP / TCP / MTU / Wake** | **ICMP** is the classic ping. **TCP** times a connection to a port instead, for devices and firewalls that ignore ICMP. **MTU** finds the largest packet that reaches the host whole ([below](#path-mtu-to-a-host-mtu)). **Wake** sends Wake-on-LAN ([below](#waking-a-device-wake-on-lan)) |
+| **ICMP / TCP / MTU / Wake** | **ICMP** is the classic ping. **TCP** times a connection to a port instead, for devices and firewalls that ignore ICMP. **MTU** finds the largest packet that reaches the host whole ([below](#path-mtu-to-a-host-mtu)). **Wake** sends Wake-on-LAN ([below](#waking-a-device-wake-on-lan)). On a narrow window the switch (and **Port** after it) moves to a second row, under **Host** |
 | **Port** | (TCP only) The port to connect to; 443 by default |
-| **Count** | How many pings; **0** keeps going until you stop it |
+| **Count** | (Under **Options**) How many pings; **0** keeps going until you stop it |
 | **Interval** | Time between pings (100 ms to 60 s; default 1000 ms) |
 | **Timeout** | How long to wait for each reply before calling it lost (default 1000 ms) |
 | **Size** | (ICMP only) The size of each ping's data, in bytes (default 32) |
@@ -332,15 +332,16 @@ Files dropped while Config Export is still reading others wait their turn and ar
 
 ### Reading the result
 
-- **The status row** shows the address being pinged, **Sent** and **Received**, **Loss** (green at 0%, amber for some loss, red for 100%) and **Min / Avg / Max** round-trip time.
+- **The status row** shows the address being pinged, then, from the first ping sent, **Sent** and **Received**, **Loss** (green at 0%, amber for some loss, red for 100%) and **Min / Avg / Max** round-trip time.
 - **The graph** draws each reply as a point on a green line; a red tick is a reply that never came back. The scale in the top left corner is the highest reply time on screen.
 - **Each line** is one ping: `#3  reply from 1.1.1.1: bytes=32 time=12.6 ms ttl=57`. (From a real network, `1.1.1.1` replies with a TTL around 50 to 60.) Lost ones say *request timed out*, or why: *TTL expired in transit*, *destination unreachable*. A router's *redirect* along the way isn't counted against the ping: the reply after it is.
+- **A ping this computer can't send** (no ping program, a firewall on this computer refusing it) stops the run before anything has answered, in red under the run bar: *stopped: … That's this computer, not the network*. It isn't counted as loss. After a reply, the same error is a lost ping like any other (the link went away mid-run).
 
 ### Waking a device (Wake-on-LAN)
 
 Pick **Wake** beside **ICMP** and **TCP**, type the device's MAC in **Host** (`00:11:32:ab:cd:ef`, or with dashes) and press **▶ Wake**: it sends a Wake-on-LAN packet that turns on a computer that's asleep or shut down, if its network card is set up for it. Typing a MAC picks **Wake** by itself (and goes back to ICMP or TCP when the box no longer holds a MAC). With **Wake** picked, a name the last sweep or the Map saw with a MAC (`FRONTDESK-PC`, `frontdesk-pc.local`) wakes that device too; with **ICMP** or **TCP** a name is always pinged. With nothing to wake in the box, **▶ Wake** is greyed out and says what to type. Beside the switch a line says what it will do, cut short with … on a narrow window (the button's tooltip has it whole).
 
-With an address known the button reads **Wake & wait**: after the packet it pings that address every 5 seconds for up to 3 minutes and ends with *is up after N s* or *No answer*. The address is the one typed after the MAC (`00:11:32:ab:cd:ef 192.168.1.50`), else where the last sweep or the Map saw that MAC. With none it only sends the packet; ping it yourself a minute later.
+With an address known the button reads **Wake & wait**: after the packet it pings that address every 5 seconds for up to 3 minutes and ends with *is up after N s* or *No answer*. The address is the one typed after the MAC (`00:11:32:ab:cd:ef 192.168.1.50`), else where the last sweep or the Map saw that MAC. With none it only sends the packet; ping it yourself a minute later. Those pings are fixed, so **Wake** has no **Options**. If this computer can't send them, the wait stops at once and says so, as a ping does.
 
 Where the packet goes:
 
@@ -398,7 +399,7 @@ How to read it:
 
 - **"could not resolve …"**: the name doesn't exist, or DNS isn't working. Try the address instead, and check the name in [DNS Lookup](#8-dns-lookup).
 - **All replies lost to one device, others fine**: many devices (Windows PCs by default, some cameras) don't answer ping. Try **TCP** with a port it serves (3389 for a Windows PC with Remote Desktop, 80 or 443 for a web interface).
-- **Linux, every ping fails at once with an error**: see [Troubleshooting → Ping doesn't work on Linux](#ping-doesnt-work-on-linux).
+- **It stops at once with *That's this computer, not the network***: the ping never left this computer. On Linux, see [Troubleshooting → Ping doesn't work on Linux](#ping-doesnt-work-on-linux); on Windows, check a firewall or security product on this computer isn't blocking is-alive.
 
 **CSV columns** (when exported from Results): target, mode, port, seq, from, status, rtt_ms, ttl, bytes. A **Path MTU** run's: target, status, largest, detail.
 
@@ -413,13 +414,13 @@ How to read it:
 | Control | What it does |
 |---|---|
 | **Host** | The device's name or address |
-| **Ports** | A list and/or ranges: `22,80,443,8000-8100`. `U:` before a port or range makes it UDP: `443,U:500,U:4500` checks TCP 443 and UDP 500 and 4500 (see *VPN endpoints (UDP)* below) |
+| **Ports** | A list and/or ranges: `22,80,443,8000-8100`. `U:` before a port or range makes it UDP: `443,U:500,U:4500` checks TCP 443 and UDP 500 and 4500 (see *VPN endpoints (UDP)* below). On the **Host** row after **▶ Start** when the window has room (1100 points wide and up), on a row of its own under **Host** when it hasn't. Enter here starts the run too |
 | **Presets ▾** | Ready-made lists (below); hover one to see its ports |
-| **Timeout** | How long to wait for each port (default 1500 ms) |
+| **Timeout** | (Under **Options**, like the rest of this table) How long to wait for each port (default 1500 ms) |
 | **Speed** | How fast to probe: **Gentle**, **Normal** (default), **Fast**, **Unthrottled**. The two numbers beside it are the rate (probes per second, 0 = no limit) and how many run at once; change them by hand for *Custom* |
-| **Show closed/filtered** | List every port, not just the open ones |
+| **Show closed/filtered** | List every port, not just the open ones. When nothing is open, the empty table has a **Show closed/filtered** button that turns it on |
 | **Prefer IPv6** | Use the device's IPv6 address when it has both |
-| **Certificates** | Read the TLS certificate on each open port that speaks TLS (on by default; see *Certificates* below) |
+| **Certificates** | Read the TLS certificate on each open port that speaks TLS (on by default; see *Certificates* below). Folded, its chip reads *certificates* or *no certificates* |
 
 **Presets:**
 
@@ -458,7 +459,7 @@ A UDP port shows as `500/udp` and reads differently, because UDP has no handshak
 
 The VPN ports (500, 4500, 1194, 51820 over UDP) are always listed, closed or not, since their silence is the answer you came for.
 
-The status row counts **open** ports and how many were scanned; a progress bar shows rate and time left while it runs.
+The status row counts **open** ports and how many were checked; a progress bar shows rate and time left while it runs. A check started from elsewhere (Full scan, a Sweep or Map card, Results' **Run again**) checks the **Common** ports and leaves the **Ports** box as you typed it: the status row then ends with *· Common ports* (hover it for the list). In the table, text reads from the left and the numbers (**Port**, **Time**) line up on the right.
 
 ### Certificates
 
@@ -537,7 +538,7 @@ A device you expect to see with nothing open and every port *filtered* (tick **S
 | **Resolve names** | Look up each router's name (on by default; off is quicker) |
 | **Prefer IPv6** | Trace over IPv6 when the destination has both |
 
-Three probes go to each hop. The table shows **Hop**, **RTT 1–3** (the three round-trip times), **Address** and **Name**. The status row says **Tracing** *address*, then **✔ destination reached** or **destination not reached**. When probes can't be sent at all (no `ping` program, a send this computer's firewall refuses), it stops at that hop and says so, rather than listing 30 hops of *request timed out* that look like the network's fault.
+Three probes go to each hop. The table shows **Hop**, **RTT 1–3** (the three round-trip times), **Address** and **Name**; its header stays in place while a long trace scrolls under it. The status row says **Tracing** *address*, then **✔ destination reached** or **destination not reached**. When probes can't be sent at all (no `ping` program, a send this computer's firewall refuses), it stops at that hop and says so, rather than listing 30 hops of *request timed out* that look like the network's fault.
 
 ### Example: where is the delay?
 
@@ -707,7 +708,7 @@ How to read it: the gateway and a switch (both Ubiquiti, with SSH open: infrastr
 
 **What it's for:** checking that names turn into the right addresses, seeing any DNS record, spotting when different DNS servers give different answers, and looking up who a domain is registered with.
 
-**DNS records** and **WHOIS registration** at the top of the tab switch between the two. **DNS records** is the lookup described here; **WHOIS registration** is [below](#whois-registration).
+**DNS records** and **WHOIS registration** at the top of the tab switch between the two. **DNS records** is the lookup described here; **WHOIS registration** is [below](#whois-registration). They share the **Name or IP** box: a name typed in one is there when you switch to the other.
 
 ### Controls
 
@@ -724,15 +725,15 @@ How to read it: the gateway and a switch (both Ubiquiti, with SSH open: infrastr
 | **Authoritative** | The domain's own nameserver: what's published, before any caching. Its zone and servers are found through this computer's own DNS server, so an internal name (an AD zone) isn't sent to a public resolver and finds its own internal servers. A name no zone holds says so instead of showing a root server's answer |
 | **Compare all** | All of the above side by side, with a warning wherever answers differ |
 
-The line under the toolbar reminds you what the chosen resolver means. The status row counts the records and how long it took.
+The line under the toolbar reminds you what the chosen resolver means. The status row names what ran (*example.com · MX via Cloudflare 1.1.1.1*), then how many records came back and how long it took; after an error, the error above it says what went wrong instead.
 
 ### WHOIS registration
 
-Type a domain (or an address) and click **Look up** or press **Enter**. is-alive asks IANA's WHOIS server which registry holds it, then asks that registry, and shows its answer with the server's name at the top. If the registry can't be reached, IANA's own answer is shown with the reason. **Copy** and **Save…** keep the text.
+Laid out like every tab: type a domain (or an address) in **Name or IP** and click **▶ Start** or press **Enter**. is-alive asks IANA's WHOIS server which registry holds it, then asks that registry, and shows its answer. The status row names what was looked up and the server that answered (*example.com · answered by whois.verisign-grs.com*), with **Copy** and **Save…** on the right. If the registry can't be reached, IANA's own answer is shown, with an amber line above saying which registry didn't answer and why.
 
 - WHOIS needs outbound TCP port 43, which some office and guest networks block.
 - Registries often hide contact details, and some no longer answer WHOIS at all.
-- Each server gets 8 seconds a read and 20 seconds in all, and an answer over 256 KiB is refused. **■ Stop** (beside the spinner) lets go of a lookup at once. The answer is shown without control or right-to-left characters, which could hide or rearrange what's on screen.
+- Each server gets 8 seconds a read and 20 seconds in all, and an answer over 256 KiB is refused. **■ Stop** (or Esc) lets go of a lookup at once; the status row then says *Stopped*. The answer is shown without control or right-to-left characters, which could hide or rearrange what's on screen.
 
 ### Example 1: where does a domain's email go?
 
@@ -1396,13 +1397,14 @@ Select `Sunny-Harbor-2026` and press **Ctrl+R**: the line becomes `Guest Wi-Fi p
 
 | Control | What it does |
 |---|---|
-| **Server** | **Download a file** (default): Cloudflare's 25 MB test file, or any large file's direct link. **speed.cloudflare.com**: Cloudflare's full test, download and upload, and it names the data centre and ISP. **Upload to a URL**: posts data to a server that accepts and discards it, such as your own or a LibreSpeed server's `…/backend/empty.php` |
-| **Servers ▾** | Next to the URL for **Download a file** and **Upload to a URL**: free public test servers by region (US East, Central, West, Canada, Europe) from Cloudflare, Hetzner, Vultr, OVH, ThinkBroadband and LibreSpeed hosts. Picking one fills in the URL; the one in use is highlighted, and hovering **Servers** names it |
+| **Server** | **Cloudflare / Download / Upload**, with **▶ Start** right after it (Start stays put whichever you pick; hover each choice for its full name). **Download** (default) downloads a file: Cloudflare's 25 MB test file, or any large file's direct link. **Cloudflare** is Cloudflare's full test (speed.cloudflare.com), download and upload, and it names the data centre and ISP. **Upload** posts data to a URL that accepts and discards it, such as your own server or a LibreSpeed server's `…/backend/empty.php` |
+| **The link** | (Download and Upload) The file's or upload URL's address, after **▶ Start**, or on a row of its own under the choice on a narrow window. Enter in it starts the test |
+| **Servers ▾** | Beside the link: free public test servers by region (US East, Central, West, Canada, Europe) from Cloudflare, Hetzner, Vultr, OVH, ThinkBroadband and LibreSpeed hosts. Picking one fills in the link; the one in use is highlighted, and hovering **Servers ▾** names it |
 | **Duration** | Seconds per direction (5–60, default 10) |
 | **Streams** | Parallel connections (1–16, default 4; 4 suits most lines) |
 | **Download / Upload** | Which directions to test (a file can only be downloaded; an upload URL only uploaded) |
 
-A test runs in three phases: 40 latency probes with the line idle, then the download, then the upload, measuring latency the whole time. The first part of each transfer (1 to 3 seconds of the connection getting up to speed) is left out of the result. When **Download a file** or **Upload to a URL** is used, latency is measured to `1.1.1.1`, so it reads your line rather than the path to that server.
+A test runs in three phases: 40 latency probes with the line idle, then the download, then the upload, measuring latency the whole time. The first part of each transfer (1 to 3 seconds of the connection getting up to speed) is left out of the result. With **Download** or **Upload**, latency is measured to `1.1.1.1`, so it reads your line rather than the path to that server.
 
 **The test fills the line while it runs.** On a gigabit line that's over 1 GB each way: mind metered or mobile connections, and warn anyone on a call.
 
@@ -1417,7 +1419,7 @@ A test runs in three phases: 40 latency probes with the line idle, then the down
 | **VoIP MOS** | A call-quality score from latency, jitter and loss (simplified ITU-T G.107 E-model): 4.34+ Excellent, 4.03 Good, 3.6 Fair, 3.1 Poor, below that Bad | 4.0 or more |
 | **Bufferbloat** | How much latency rises under load, graded A+ to F (below) | A or A+ |
 
-The table under the graphs gives every figure per phase (Idle, Download, Upload), with **Added** (latency added under load) and **MOS**. Below it, the findings say in plain words what's over target.
+A line above the figures says where the test ran (with **Cloudflare**, the data centre and the ISP) and how latency was measured (*latency by ICMP to 1.1.1.1*). The table under the graphs gives every figure per phase (Idle, Download, Upload), with **Added** (latency added under load) and **MOS**. Below it, the findings say in plain words what's over target.
 
 ### Bufferbloat grades
 
@@ -1447,7 +1449,7 @@ Reading it: the line is fast, and calls are fine while it's quiet. The moment so
 
 ### Common problems
 
-- **A direction fails with a 403, or the test is blocked** (an upload the server refused every time is a failure with the server's answer, not a speed): web filters (SonicWall Content Filtering, DNS filtering) often block speed test sites, and Cloudflare limits back-to-back tests. Try **Download a file** with a nearby server from **Servers**, or wait a minute.
+- **A direction fails with a 403, or the test is blocked** (an upload the server refused every time is a failure with the server's answer, not a speed): web filters (SonicWall Content Filtering, DNS filtering) often block speed test sites, and Cloudflare limits back-to-back tests. Pick **Download** and another nearby server from **Servers ▾**, or wait a minute.
 - **"ICMP got no replies, so latency was measured with TCP connects to port 443"**: ping is blocked on the way; the test carried on with TCP, where loss is less reliable.
 - **"IPv6 to … didn't connect, so the test ran over IPv4"**: this network's IPv6 looks broken: it hands out IPv6 addresses but can't route IPv6. Worth fixing (devices will be slow to connect elsewhere too), and the test carries on over IPv4.
 - **A link to a download page rather than the file**: the test says so. Use the file's direct link.
@@ -1464,12 +1466,14 @@ Reading it: the line is fast, and calls are fine while it's quiet. The moment so
 
 | Control | What it does |
 |---|---|
-| **Subnet** | A block (`10.0.0.0/22`), an address with a netmask (`10.0.0.5 255.255.252.0`) or an ACL wildcard (`10.0.0.5 0.0.3.255`), an IPv6 block (`2001:db8::/48`), or a range (`10.0.0.5-10.0.1.20`). It starts with this computer's subnet |
+| **Subnet** | A block (`10.0.0.0/22`), an address with a netmask (`10.0.0.5 255.255.252.0`) or an ACL wildcard (`10.0.0.5 0.0.3.255`), an IPv6 block (`2001:db8::/48`), or a range (`10.0.0.5-10.0.1.20`); hover the box for the forms it takes. It starts with this computer's subnet. What it can't read is said in red under it |
 | **This network** | Put this computer's subnet back in the box |
 | **Check address** | Is this address inside the block, and which number is it? |
 | **Split into** | Split the block into smaller ones of this size; **Copy list** copies them one per line |
 | **Sweep** | Send the block or range to [Subnet Sweep](#7-subnet-sweep) and start it (IPv4, up to 65,536 addresses) |
 | **Copy / Save…** | The block's details as text |
+
+**The status row** names the block and how many usable hosts it has (*192.0.2.0/24 · 254 usable*), or the range and the blocks that cover it (*10.0.0.0 - 10.0.0.5 · 6 addresses in 2 CIDR blocks*).
 
 **The details:** Address, Block, Type (private, public, CGNAT, link-local, loopback, multicast…), Netmask, Wildcard, Mask in binary, Network, Broadcast, First host, Last host, Addresses, Usable hosts, and the Previous and Next blocks of the same size. Click any value to copy it.
 
@@ -1909,7 +1913,7 @@ On Wayland, is-alive hands its icon to the desktop itself, because an AppImage i
 
 ### Ping doesn't work on Linux
 
-is-alive pings without root using the kernel's unprivileged ping sockets, which most distributions allow. If yours doesn't (`net.ipv4.ping_group_range` doesn't include your group), it falls back to the system `ping` command; if that's missing too, every ping says so. Allow it with:
+is-alive pings without root using the kernel's unprivileged ping sockets, which most distributions allow. If yours doesn't (`net.ipv4.ping_group_range` doesn't include your group), it falls back to the system `ping` command; if that's missing too, Ping stops at the first ping and says so (*ping not found. That's this computer, not the network*). Allow it with:
 
 ```sh
 sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
@@ -1935,7 +1939,7 @@ sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
 | Advanced: SMTP says port 25 is probably blocked | The ISP or office firewall blocks outbound mail: normal, not the domain's fault |
 | DNS Lookup's WHOIS: *Cannot reach …:43* | The network blocks outbound TCP port 43: try from another network |
 | Advanced: blacklists *couldn't check* | Those lists refuse public resolvers: set **Options › Resolver** to the office's DNS |
-| Speed Test blocked or 403 | Web filtering, or Cloudflare rate-limiting: use **Download a file** with a server from **Servers** |
+| Speed Test blocked or 403 | Web filtering, or Cloudflare rate-limiting: pick **Download** and a server from **Servers ▾**, or wait a minute |
 | Map empty | Nothing seen yet: **Scan this network**, or open a backup in Config Export |
 | Status bar WAN says *unknown* | No internet, or OpenDNS blocked; *not looked up* means it's turned off in Settings |
 | Security software alerts during a scan | Expected: agree scans with the site and use the **Gentle** speed |

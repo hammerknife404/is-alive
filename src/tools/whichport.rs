@@ -51,6 +51,9 @@ pub struct WhichPort {
     change: Option<Change>,
     /// The switch to ask over SNMP.
     pub switch_ip: String,
+    /// The switch box has been offered the heard management address once:
+    /// cleared by hand, it stays cleared.
+    switch_prefilled: bool,
     /// The scene tour opens the popup.
     pub shots_open: bool,
 }
@@ -188,6 +191,7 @@ impl WhichPort {
         self.last = None;
         // The last site's switch isn't this one's.
         self.switch_ip.clear();
+        self.switch_prefilled = false;
     }
 
     /// The status bar's words: what's known, or the question.
@@ -219,22 +223,23 @@ impl WhichPort {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
             if self.job.is_some() {
+                // As every run bar: the spinner, then ■ Stop.
+                widgets::spinner(ui);
                 if ui
-                    .add(egui::Button::new("Stop").min_size(vec2(56.0, theme::TARGET_H)))
+                    .add(egui::Button::new("■ Stop").min_size(vec2(56.0, theme::TARGET_H)))
                     .clicked()
                     && let Some(j) = &self.job
                 {
                     j.stop();
                 }
-                widgets::spinner(ui);
                 ui.label(self.progress());
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(500));
             } else {
                 let label = if self.last.is_some() || known.is_some() {
-                    "Listen again"
+                    "▶ Listen again"
                 } else {
-                    "Listen"
+                    "▶ Listen"
                 };
                 if ui
                     .add(widgets::primary(label).min_size(vec2(56.0, theme::TARGET_H)))
@@ -265,12 +270,14 @@ impl WhichPort {
             (None, None) => {}
         }
         if self.job.is_none() {
-            self.snmp_ui(ui, lan);
+            self.snmp_ui(ui, lan, known);
         }
     }
 
     /// Asking a switch over SNMP: offered once listening didn't name the port.
-    fn snmp_ui(&mut self, ui: &mut Ui, lan: Option<Ipv4Addr>) {
+    /// `known` is what the site last heard: its management address is the
+    /// switch to ask, offered in the box.
+    fn snmp_ui(&mut self, ui: &mut Ui, lan: Option<Ipv4Addr>, known: Option<&Heard>) {
         let heard = matches!(
             self.last,
             Some(Last::Listened(listen::Outcome::Heard { .. }))
@@ -279,6 +286,14 @@ impl WhichPort {
         if self.last.is_none() || heard {
             return;
         }
+        if !self.switch_prefilled {
+            self.switch_prefilled = true;
+            if self.switch_ip.trim().is_empty()
+                && let Some(ip) = known.and_then(|h| h.n.mgmt)
+            {
+                self.switch_ip = ip.to_string();
+            }
+        }
         insp::section(ui, "Ask the switch over SNMP");
         ui.weak(
             "If you know a switch's address: asks it (UDP 161) which of its ports has this \
@@ -286,21 +301,26 @@ impl WhichPort {
         );
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            ui.add(
-                egui::TextEdit::singleline(&mut self.switch_ip)
-                    .hint_text("switch address")
-                    .desired_width(130.0)
-                    .min_size(vec2(0.0, theme::TARGET_H)),
+            let r = widgets::line(
+                ui,
+                crate::input::Field::Address,
+                &mut self.switch_ip,
+                130.0,
+                "switch address",
             );
+            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             crate::tools::snmp::community_edit(ui);
             let ip: Option<IpAddr> = self.switch_ip.trim().parse().ok();
-            if ui
+            // Listen stays the one filled button; Enter in the box asks too.
+            let asked = ui
                 .add_enabled(
                     ip.is_some(),
-                    egui::Button::new("Ask").min_size(vec2(56.0, theme::TARGET_H)),
+                    egui::Button::new("▶ Ask").min_size(vec2(56.0, theme::TARGET_H)),
                 )
+                .on_hover_text("Ask the switch (Enter)")
                 .on_disabled_hover_text("Type the switch's IP address")
-                .clicked()
+                .clicked();
+            if (asked || enter)
                 && let Some(ip) = ip
             {
                 // The MAC the listen saw, else the wired adapter's now.
@@ -454,11 +474,49 @@ fn record(last: &Last) -> (String, Vec<Vec<String>>) {
 
 fn show_heard(ui: &mut Ui, h: &Heard) {
     for (k, l, v) in h.n.fields() {
-        let mono = matches!(
-            k,
-            "port" | "management" | "chassis_id" | "vlan" | "voice_vlan"
-        );
+        if k == "management"
+            && let Some(ip) = h.n.mgmt
+        {
+            mgmt_row(ui, l, &v, ip);
+            continue;
+        }
+        let mono = matches!(k, "port" | "chassis_id" | "vlan" | "voice_vlan");
         insp::row(ui, l, &v, mono);
+    }
+}
+
+/// The switch's management address, with **Web** beside it: its admin page
+/// in the browser, as a card's **Web** opens it.
+fn mgmt_row(ui: &mut Ui, label: &str, value: &str, ip: IpAddr) {
+    ui.horizontal(|ui| {
+        let weak = ui.visuals().weak_text_color();
+        ui.allocate_ui_with_layout(
+            vec2(88.0, 18.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(88.0);
+                ui.label(egui::RichText::new(label).color(weak));
+            },
+        );
+        let r = ui.add(egui::Label::new(egui::RichText::new(value).monospace()).selectable(true));
+        crate::clip::value_menu(&r, value);
+        let url = mgmt_url(ip);
+        if ui
+            .add(egui::Button::new("Web").min_size(vec2(0.0, theme::TARGET_H)))
+            .on_hover_text(format!("Open {url} in your browser"))
+            .clicked()
+        {
+            insp::open(url);
+        }
+    });
+}
+
+/// A switch's admin page: https on its own port (nothing says which ports
+/// it has open); an IPv6 address in brackets.
+fn mgmt_url(ip: IpAddr) -> String {
+    match ip {
+        IpAddr::V4(v4) => insp::web_url(v4, &[]),
+        IpAddr::V6(v6) => format!("https://[{v6}]"),
     }
 }
 
@@ -476,7 +534,35 @@ fn show_last(ui: &mut Ui, last: &Last) {
         };
         insp::note(ui, &how);
     } else if let Some(p) = problem(last) {
-        insp::note(ui, &p);
+        ui.add_space(6.0);
+        match severity(last) {
+            Severity::Stopped => {
+                ui.weak(p);
+            }
+            Severity::Warning => {
+                widgets::warning(ui, &p);
+            }
+            Severity::Error => widgets::error_text(ui, &p),
+        }
+    }
+}
+
+/// How an attempt that named no port is shown: a stop in weak text, what
+/// the wire or the switch said as a warning, what kept it from asking at
+/// all as an error.
+#[derive(Debug, PartialEq)]
+enum Severity {
+    Stopped,
+    Warning,
+    Error,
+}
+
+fn severity(last: &Last) -> Severity {
+    match last {
+        Last::Listened(listen::Outcome::Stopped) => Severity::Stopped,
+        Last::Listened(listen::Outcome::Silent { .. } | listen::Outcome::NoWire(_))
+        | Last::Asked(snmp::Lookup::NotLearned { .. }) => Severity::Warning,
+        _ => Severity::Error,
     }
 }
 
@@ -615,5 +701,37 @@ mod tests {
         p.switch_ip = "192.0.2.10".into();
         p.reset();
         assert!(p.switch_ip.is_empty(), "the last site's switch isn't kept");
+    }
+
+    /// A stop is weak text, what the wire or switch said a warning, what
+    /// kept it from asking an error; the switch's Web opens https.
+    #[test]
+    fn problems_are_shown_by_how_bad_they_are() {
+        let listened = |o| severity(&Last::Listened(o));
+        assert_eq!(listened(listen::Outcome::Stopped), Severity::Stopped);
+        assert_eq!(
+            listened(listen::Outcome::NoWire("no cable".into())),
+            Severity::Warning
+        );
+        assert_eq!(
+            listened(listen::Outcome::Cannot {
+                adapter: "eth0".into(),
+                fix: "install Npcap".into(),
+                mac: None,
+            }),
+            Severity::Error
+        );
+        assert_eq!(
+            severity(&Last::Asked(snmp::Lookup::Failed("no answer".into()))),
+            Severity::Error
+        );
+        assert_eq!(
+            mgmt_url(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 10))),
+            "https://192.0.2.10"
+        );
+        assert_eq!(
+            mgmt_url("2001:db8::10".parse().unwrap()),
+            "https://[2001:db8::10]"
+        );
     }
 }

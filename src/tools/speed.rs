@@ -40,7 +40,13 @@ const ICMP_TRIES: usize = 4;
 const IDLE_TIMEOUT_MS: u32 = 1000;
 const LOADED_TIMEOUT_MS: u32 = 2000;
 const BLOCKED_HINT: &str = "Web filters (SonicWall CFS, DNS filtering) often block speed test \
-sites; a 403 or 429 can also be the server's own limit, so try the other server.";
+sites; a 403 or 429 can also be the server's own limit: pick another from Servers ▾ (Download \
+or Upload), or wait a minute.";
+/// The link box under Download or Upload, Servers ▾ beside it, and the
+/// separator before them: what the run row needs to keep them on it.
+const URL_W: f32 = 240.0;
+const SERVERS_W: f32 = 96.0;
+const SEP_W: f32 = 6.0;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Phase {
@@ -256,67 +262,83 @@ impl SpeedTool {
     pub fn ui(&mut self, ui: &mut Ui) {
         let running = self.poll();
 
-        // Wraps on a narrow window: the File and Upload rows need about
-        // 620 points, and Start was off the edge.
+        // Server, its choice, then ▶ Start, in the same place whichever is
+        // picked; the link and Servers ▾ after it, on a row of their own
+        // under the choice when they don't fit beside it.
+        let mut enter = false;
         ui.horizontal_wrapped(|ui| {
             ui.add_enabled_ui(!running, |ui| {
                 widgets::lead(ui, "Server");
-                egui::ComboBox::from_id_salt("speed_server")
-                    .selected_text(match self.pick {
-                        Pick::Cloudflare => speed::HOST,
-                        Pick::File => "Download a file",
-                        Pick::Upload => "Upload to a URL",
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut self.pick, Pick::Cloudflare, speed::HOST)
-                            .on_hover_text("Cloudflare: download and upload, nearest data centre");
-                        ui.selectable_value(&mut self.pick, Pick::File, "Download a file")
-                            .on_hover_text(
-                                "Download any large file. Download only; latency goes to 1.1.1.1",
-                            );
-                        ui.selectable_value(&mut self.pick, Pick::Upload, "Upload to a URL")
-                            .on_hover_text(
-                                "Post to any URL that accepts and discards uploads: your own \
-                                 server, or a LibreSpeed server's …/backend/empty.php. Upload \
-                                 only; latency goes to 1.1.1.1. Useful when Cloudflare is \
-                                 rate-limiting you.",
-                            );
-                    });
-                match self.pick {
-                    Pick::File => {
-                        widgets::line(
-                            ui,
-                            crate::input::Field::Url,
-                            &mut self.file_url,
-                            240.0,
-                            "https://host/100MB.bin",
-                        )
-                        .on_hover_text("The file's direct link. 1 GB or more works best");
-                        servers(ui, "speed_downloads", speed::DOWNLOADS, &mut self.file_url);
-                    }
-                    Pick::Upload => {
-                        widgets::line(
-                            ui,
-                            crate::input::Field::Url,
-                            &mut self.upload_url,
-                            240.0,
-                            "https://host/backend/empty.php",
-                        )
+                widgets::segmented(ui, |ui| {
+                    ui.selectable_value(&mut self.pick, Pick::Cloudflare, "Cloudflare")
                         .on_hover_text(
-                            "Where to POST. It must answer 2xx and throw the data away; \
-                             about 25 MB goes per request, repeated for the test's duration",
+                            "speed.cloudflare.com: download and upload from the nearest data \
+                             centre, with its name and the ISP",
                         );
-                        servers(ui, "speed_uploads", speed::UPLOADS, &mut self.upload_url);
-                    }
-                    Pick::Cloudflare => {}
-                }
+                    ui.selectable_value(&mut self.pick, Pick::File, "Download")
+                        .on_hover_text(
+                            "Download a file: any large file's direct link. Download only; \
+                             latency goes to 1.1.1.1.",
+                        );
+                    ui.selectable_value(&mut self.pick, Pick::Upload, "Upload")
+                        .on_hover_text(
+                            "Upload to a URL that accepts and discards uploads: your own \
+                             server, or a LibreSpeed server's …/backend/empty.php. Upload \
+                             only; latency goes to 1.1.1.1. Useful when Cloudflare is \
+                             rate-limiting you.",
+                        );
+                });
             });
-            match widgets::run_button(ui, running, false) {
+            match widgets::run_button(ui, running, enter) {
                 Action::Start => self.run(ui.ctx()),
                 Action::Stop => self.job.as_ref().map_or((), Job::stop),
                 Action::None => {}
             }
+            if self.pick == Pick::Cloudflare {
+                return;
+            }
+            let gap = ui.spacing().item_spacing.x;
+            if ui.available_size_before_wrap().x >= URL_W + SERVERS_W + SEP_W + 3.0 * gap {
+                ui.separator();
+            } else {
+                ui.end_row();
+                ui.add_space(widgets::LEAD_W);
+            }
+            ui.add_enabled_ui(!running, |ui| match self.pick {
+                Pick::File => {
+                    let r = widgets::line(
+                        ui,
+                        crate::input::Field::Url,
+                        &mut self.file_url,
+                        URL_W,
+                        "https://host/100MB.bin",
+                    )
+                    .on_hover_text("The file's direct link. 1 GB or more works best. Enter starts the test.");
+                    enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    servers(ui, speed::DOWNLOADS, &mut self.file_url);
+                }
+                Pick::Upload => {
+                    let r = widgets::line(
+                        ui,
+                        crate::input::Field::Url,
+                        &mut self.upload_url,
+                        URL_W,
+                        "https://host/backend/empty.php",
+                    )
+                    .on_hover_text(
+                        "Where to POST. It must answer 2xx and throw the data away; about 25 \
+                         MB goes per request, repeated for the test's duration. Enter starts the test.",
+                    );
+                    enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    servers(ui, speed::UPLOADS, &mut self.upload_url);
+                }
+                Pick::Cloudflare => {}
+            });
         });
+        // The link's Enter: the run button is drawn before the link.
+        if enter && !running {
+            self.run(ui.ctx());
+        }
         let mut summary = vec![
             format!("{} s each way", self.secs),
             format!("{} streams", self.streams),
@@ -352,10 +374,6 @@ impl SpeedTool {
                 });
             });
         });
-        let place = self.place();
-        if !place.is_empty() {
-            widgets::toolbar_note(ui, &place.join("  ·  "));
-        }
         for w in &self.warns {
             widgets::warning(ui, w);
         }
@@ -391,9 +409,16 @@ impl SpeedTool {
             );
             return;
         }
+        let place = self.place();
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
+                // Where the test ran and how latency was measured: about
+                // the result, so with it rather than in the toolbar.
+                if !place.is_empty() {
+                    ui.weak(place.join("  ·  "));
+                    ui.add_space(2.0);
+                }
                 self.tiles(ui);
                 if running {
                     self.progress(ui);
@@ -924,9 +949,9 @@ impl Prober {
     }
 }
 
-/// The Servers drop-down: public servers by region; picking one fills in
-/// `url`. The one in use is highlighted, and hovering names it.
-fn servers(ui: &mut Ui, id: &str, list: &[speed::Preset], url: &mut String) {
+/// Servers ▾: public servers by region; picking one fills in `url`. The
+/// one in use is highlighted, and hovering the button names it.
+fn servers(ui: &mut Ui, list: &[speed::Preset], url: &mut String) {
     let current = list.iter().find(|p| url.trim() == p.url);
     let tip = match current {
         Some(p) => format!(
@@ -935,49 +960,49 @@ fn servers(ui: &mut Ui, id: &str, list: &[speed::Preset], url: &mut String) {
         ),
         None => "Public servers to test against, by region".to_string(),
     };
-    let combo = egui::ComboBox::from_id_salt(id)
-        .selected_text("Servers")
-        .height(f32::INFINITY);
+    // As tall as the window allows, scrolling past that.
+    let max_h = ui.ctx().content_rect().height() - 80.0;
     widgets::tall_popups(ui, |ui| {
-        combo.show_ui(ui, |ui| {
-            ui.set_width(260.0);
-            let mut region = "";
-            for p in list {
-                if p.region != region {
-                    if !region.is_empty() {
-                        ui.separator();
+        widgets::named_menu(ui, "Servers", |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(max_h)
+                .show(ui, |ui| {
+                    ui.set_width(260.0);
+                    let mut region = "";
+                    for p in list {
+                        if p.region != region {
+                            if !region.is_empty() {
+                                ui.separator();
+                            }
+                            ui.label(RichText::new(p.region).small().strong());
+                            region = p.region;
+                        }
+                        let on = url.trim() == p.url;
+                        if ui
+                            .selectable_label(on, format!("{} · {}", p.place, p.who))
+                            .on_hover_text(p.url)
+                            .clicked()
+                        {
+                            *url = p.url.into();
+                            ui.close();
+                        }
                     }
-                    ui.label(RichText::new(p.region).small().strong());
-                    region = p.region;
-                }
-                let on = url.trim() == p.url;
-                if ui
-                    .selectable_label(on, format!("{} · {}", p.place, p.who))
-                    .on_hover_text(p.url)
-                    .clicked()
-                {
-                    *url = p.url.into();
-                }
-            }
-            ui.separator();
-            // Left-aligned: the list's layout would justify it.
-            ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                ui.set_max_width(ui.available_width() - 8.0);
-                ui.add(
-                    egui::Label::new(
-                        RichText::new(
-                            "Free public servers, best effort. If one fails or is slow, try \
+                    ui.separator();
+                    ui.add(
+                        egui::Label::new(
+                            RichText::new(
+                                "Free public servers, best effort. If one fails or is slow, try \
                              another nearby.",
+                            )
+                            .weak(),
                         )
-                        .weak(),
-                    )
-                    .wrap(),
-                );
-            });
+                        .wrap(),
+                    );
+                });
         })
-    })
-    .response
-    .on_hover_text(tip);
+        .response
+        .on_hover_text(tip);
+    });
 }
 
 fn run(tx: &Tx<Ev>, server: &Server, secs: u32, streams: usize, down: bool, up: bool) {

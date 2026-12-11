@@ -4,4 +4,6 @@ Like every tab: the run bar (the main field first, **▶ Start** right after it,
 
 The line under the toolbar says what the chosen resolver answers: **System** as apps see it (hosts file, suffixes), **Authoritative** from the zone's own nameserver (what's published, before any caching), **Compare** every resolver and the authoritative server side by side, flagging answers that differ, or a public resolver asked directly.
 
+**WHOIS registration**, the other view at the top of the tab, is laid out the same way and shares the **Name or IP** box: **▶ Start** (Enter) asks IANA, then the registry it points to; **■ Stop** (Esc) lets go. The status row names what was looked up and the server that answered, with **Copy** / **Save…**; if the registry doesn't answer, IANA's entry is shown with an amber line saying why. It needs outbound TCP port 43.
+
 **CSV columns** (Results → Export → CSV): lookup, source, type, value (Compare notes as type `note`). See [[Results]].

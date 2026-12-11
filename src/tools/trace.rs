@@ -166,30 +166,74 @@ impl TraceTool {
             return;
         }
 
+        // The header stays put above the hops: fixed columns rather than a
+        // grid, so a long trace scrolls under it. Numbers right-aligned,
+        // text left; the address column as wide as the widest address.
+        let mono = egui::TextStyle::Monospace.resolve(ui.style());
+        let ink = ui.visuals().text_color();
+        let addr_w = self
+            .hops
+            .iter()
+            .filter_map(|h| h.addr)
+            .map(|a| {
+                ui.painter()
+                    .layout_no_wrap(a.to_string(), mono.clone(), ink)
+                    .size()
+                    .x
+            })
+            .fold(ADDR_MIN_W, f32::max);
+        let cols = [
+            (HOP_W, true),
+            (RTT_W, true),
+            (RTT_W, true),
+            (RTT_W, true),
+            (addr_w + COL_GAP, false),
+        ];
+        let row_h = ui.text_style_height(&egui::TextStyle::Monospace) + 8.0;
+        ui.horizontal(|ui| {
+            for (h, (w, right)) in ["Hop", "RTT 1", "RTT 2", "RTT 3", "Address"]
+                .into_iter()
+                .zip(cols)
+            {
+                cell(ui, w, 18.0, right, RichText::new(h).strong());
+                if right {
+                    ui.add_space(COL_GAP);
+                }
+            }
+            ui.strong("Name");
+        });
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
-                egui::Grid::new("trace")
-                    .striped(true)
-                    .min_col_width(60.0)
-                    .show(ui, |ui| {
-                        for h in ["Hop", "RTT 1", "RTT 2", "RTT 3", "Address", "Name"] {
-                            ui.strong(h);
+                for (i, h) in self.hops.iter().enumerate() {
+                    if i % 2 == 1 {
+                        // Behind the row, as the striped tables elsewhere.
+                        let top = ui.cursor().top();
+                        let rect =
+                            egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=top + row_h);
+                        ui.painter()
+                            .rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
+                    }
+                    ui.horizontal(|ui| {
+                        let mut texts = vec![RichText::new(h.ttl.to_string()).monospace()];
+                        for r in h.rtts {
+                            texts.push(
+                                RichText::new(r.map_or("*".into(), widgets::fmt_ms)).monospace(),
+                            );
                         }
-                        ui.end_row();
-                        for h in &self.hops {
-                            ui.monospace(h.ttl.to_string());
-                            for r in h.rtts {
-                                ui.monospace(r.map_or("*".into(), widgets::fmt_ms));
+                        texts.push(match h.addr {
+                            Some(a) => RichText::new(a.to_string()).monospace(),
+                            None => RichText::new("request timed out").weak(),
+                        });
+                        for (t, (w, right)) in texts.into_iter().zip(cols) {
+                            cell(ui, w, row_h, right, t);
+                            if right {
+                                ui.add_space(COL_GAP);
                             }
-                            match h.addr {
-                                Some(a) => ui.monospace(a.to_string()),
-                                None => ui.weak("request timed out"),
-                            };
-                            ui.label(h.label());
-                            ui.end_row();
                         }
+                        ui.label(h.label());
                     });
+                }
             });
     }
 
@@ -346,6 +390,26 @@ impl TraceTool {
             tx.send(Ev::Done(false));
         }));
     }
+}
+
+/// The hop table's fixed columns: the hop, each round trip, the least an
+/// address takes, and the gap after a number.
+const HOP_W: f32 = 32.0;
+const RTT_W: f32 = 64.0;
+const ADDR_MIN_W: f32 = 120.0;
+const COL_GAP: f32 = 12.0;
+
+/// One cell of the hop table, `w` wide: a number right-aligned, text left.
+fn cell(ui: &mut Ui, w: f32, h: f32, right: bool, t: RichText) {
+    let layout = if right {
+        egui::Layout::right_to_left(egui::Align::Center)
+    } else {
+        egui::Layout::left_to_right(egui::Align::Center)
+    };
+    ui.allocate_ui_with_layout(egui::vec2(w, h), layout, |ui| {
+        ui.set_min_size(egui::vec2(w, h));
+        ui.add(egui::Label::new(t).truncate());
+    });
 }
 
 #[cfg(test)]

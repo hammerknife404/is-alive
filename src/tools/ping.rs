@@ -289,9 +289,24 @@ impl PingTool {
                 }
                 Action::None => {}
             }
-            ui.separator();
+            // The mode tray is one piece a wrapping row can't break: where it
+            // won't fit beside the button it starts a row of its own, under
+            // the box, and the Port box or Wake's note follows it there.
+            // Measured last frame; the first frame guesses.
+            let tray_id = ui.id().with("ping mode tray");
+            let tray_w = ui
+                .ctx()
+                .data(|d| d.get_temp::<f32>(tray_id))
+                .unwrap_or(TRAY_W);
+            let gap = ui.spacing().item_spacing.x;
+            if ui.available_size_before_wrap().x >= tray_w + SEP_W + 2.0 * gap {
+                ui.separator();
+            } else {
+                ui.end_row();
+                ui.add_space(widgets::LEAD_W);
+            }
             let before = self.mode;
-            widgets::segmented(ui, |ui| {
+            let tray_w = widgets::segmented(ui, |ui| {
                 ui.selectable_value(&mut self.mode, Mode::Icmp, "ICMP")
                     .on_hover_text("A classic ping");
                 ui.selectable_value(&mut self.mode, Mode::Tcp, "TCP")
@@ -307,7 +322,9 @@ impl PingTool {
                      (with its IP after it to wait for it), or a name the last sweep or the Map \
                      saw with a MAC.",
                     );
+                ui.min_rect().width()
             });
+            ui.ctx().data_mut(|d| d.insert_temp(tray_id, tray_w));
             if self.mode != before {
                 // Picked by hand: no going back on its own.
                 self.wake_back = None;
@@ -342,19 +359,11 @@ impl PingTool {
             self.mtu.ui(ui);
             return;
         }
-        let summary = self.summary();
-        widgets::options(ui, "ping", &summary, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                widgets::num(ui, "Count", &mut self.count, 0..=100_000, "");
-                ui.weak("(0 = continuous)");
-                widgets::num(ui, "Interval", &mut self.interval_ms, 100..=60_000, " ms");
-                widgets::num(ui, "Timeout", &mut self.timeout_ms, 100..=30_000, " ms");
-                if self.mode == Mode::Icmp {
-                    widgets::num(ui, "Size", &mut self.size, 0..=65_500, " B");
-                }
-                ui.checkbox(&mut self.prefer_v6, "Prefer IPv6");
-            });
-        });
+        // Wake & wait's pings are fixed (every 5 s for up to 3 minutes, as
+        // its button and note say): the options would be ignored.
+        if self.mode != Mode::Wake {
+            self.options(ui);
+        }
         widgets::error(ui, &self.err);
         ui.separator();
 
@@ -393,6 +402,23 @@ impl PingTool {
             });
     }
 
+    /// ICMP and TCP's settings, folded under the run row.
+    fn options(&mut self, ui: &mut Ui) {
+        let summary = self.summary();
+        widgets::options(ui, "ping", &summary, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                widgets::num(ui, "Count", &mut self.count, 0..=100_000, "");
+                ui.weak("(0 = until stopped)");
+                widgets::num(ui, "Interval", &mut self.interval_ms, 100..=60_000, " ms");
+                widgets::num(ui, "Timeout", &mut self.timeout_ms, 100..=30_000, " ms");
+                if self.mode == Mode::Icmp {
+                    widgets::num(ui, "Size", &mut self.size, 0..=65_500, " B");
+                }
+                ui.checkbox(&mut self.prefer_v6, "Prefer IPv6");
+            });
+        });
+    }
+
     /// The options, folded: how many pings, how often, how long to wait.
     fn summary(&self) -> Vec<String> {
         let mut s = vec![
@@ -420,10 +446,13 @@ impl PingTool {
             |ui| {
                 if let Some(ip) = self.target {
                     ui.label(RichText::new(ip.to_string()).strong());
-                    ui.separator();
                 }
-                ui.label(format!("Sent {sent}  Received {recv}"));
+                // Nothing sent yet: no counters of nothing.
                 if sent > 0 {
+                    if self.target.is_some() {
+                        ui.separator();
+                    }
+                    ui.label(format!("Sent {sent}  Received {recv}"));
                     let loss = 100.0 * (sent - recv) as f64 / sent as f64;
                     let c = if loss == 0.0 {
                         widgets::ok()
@@ -445,7 +474,8 @@ impl PingTool {
                 }
             },
             |ui| {
-                ui.add_enabled_ui(sent > 0, |ui| {
+                // Wake's lines are worth keeping before any ping.
+                ui.add_enabled_ui(self.output().is_some(), |ui| {
                     widgets::save_button(ui, "ping", || self.report());
                     widgets::copy_button(ui, || self.report());
                 });
@@ -499,11 +529,14 @@ impl PingTool {
         })
     }
 
-    /// Start a run with the given target (used by the full scan).
-    /// `count` ICMP pings to `host` (full scan, Map), leaving the tab's own
-    /// mode and count as the user set them.
+    /// `count` ICMP pings to `host`, started from elsewhere (Full scan, the
+    /// Map, Subnet Sweep, Results). The tab shows ICMP with that run, not
+    /// the TCP, MTU or Wake view it was left on; its count, interval and
+    /// Port stay as the user set them.
     pub fn run(&mut self, ctx: &egui::Context, host: &str, count: u32) {
         self.host = host.into();
+        self.mode = Mode::Icmp;
+        self.wake_back = None;
         self.launch(ctx, Mode::Icmp, count);
     }
 
@@ -607,7 +640,12 @@ impl PingTool {
             while !tx.cancelled() {
                 seq += 1;
                 let tick = Instant::now();
-                let ev = icmp_line(IpAddr::V4(ip), seq, 32, 1000);
+                // Nothing has answered yet: a send this computer refuses
+                // would only count down the 3 minutes.
+                let ev = match icmp_ping(IpAddr::V4(ip), seq, 32, 1000, false) {
+                    Ok(ev) => ev,
+                    Err(e) => return tx.send(Ev::Error(e)),
+                };
                 let up = matches!(ev, Ev::Reply { ok: true, .. });
                 tx.send(ev);
                 let secs = t0.elapsed().as_secs();
@@ -653,13 +691,20 @@ impl PingTool {
             };
             tx.send(Ev::Resolved(ip));
             let mut seq = 0u32;
+            let mut answered = false;
             while !tx.cancelled() && (count == 0 || seq < count) {
                 seq += 1;
                 let t0 = Instant::now();
                 let ev = match mode {
-                    Mode::Icmp | Mode::Wake | Mode::Mtu => icmp_line(ip, seq, size, timeout),
+                    Mode::Icmp | Mode::Wake | Mode::Mtu => {
+                        match icmp_ping(ip, seq, size, timeout, answered) {
+                            Ok(ev) => ev,
+                            Err(e) => return tx.send(Ev::Error(e)),
+                        }
+                    }
                     Mode::Tcp => tcp_line(SocketAddr::new(ip, port), seq, timeout),
                 };
+                answered |= matches!(ev, Ev::Reply { ok: true, .. });
                 tx.send(ev);
                 if count == 0 || seq < count {
                     tx.sleep(interval.saturating_sub(t0.elapsed()));
@@ -694,6 +739,10 @@ fn wake_button(ui: &mut Ui, t: &wol::Target, enter: bool) -> Action {
 
 /// The room Wake's note beside the mode switch needs before it shows.
 const WAKE_NOTE_MIN: f32 = 140.0;
+/// The mode tray's width before it has been drawn once, and the
+/// separator's before it.
+const TRAY_W: f32 = 230.0;
+const SEP_W: f32 = 6.0;
 
 /// Wake's note beside the mode switch, cut with … to the room left on the
 /// row: a label sized to the rest of the row truncates instead of wrapping
@@ -728,8 +777,35 @@ fn wake_gave_up(ip: Ipv4Addr, secs: u64) -> String {
     )
 }
 
-fn icmp_line(ip: IpAddr, seq: u32, size: u16, timeout: u32) -> Ev {
+/// An error with no reply behind it is this computer's (no ping program, a
+/// send refused by a firewall here, a packet bigger than its own link):
+/// every later ping would fail the same way, which reads as loss on the
+/// network. As Traceroute does, the run stops and says so.
+fn local_error(r: &icmp::EchoResult) -> Option<&str> {
+    match &r.status {
+        EchoStatus::Error(m) if r.from.is_none() => Some(m),
+        _ => None,
+    }
+}
+
+/// Why a run stopped on this computer's error `m`.
+fn stopped_here(m: &str) -> String {
+    format!("stopped: {m}. That's this computer, not the network")
+}
+
+/// One ICMP ping: its line and row, or, before anything has answered
+/// (`answered`), this computer's error that stops the run (not a lost
+/// ping). After a reply, an error is a line like any other: the link went
+/// away mid-run.
+fn icmp_ping(ip: IpAddr, seq: u32, size: u16, timeout: u32, answered: bool) -> Result<Ev, String> {
     let r = icmp::echo(ip, 128, timeout, size);
+    match local_error(&r) {
+        Some(m) if !answered => Err(stopped_here(m)),
+        _ => Ok(icmp_ev(ip, seq, size, &r)),
+    }
+}
+
+fn icmp_ev(ip: IpAddr, seq: u32, size: u16, r: &icmp::EchoResult) -> Ev {
     let from = r.from.map_or_else(|| ip.to_string(), |a| a.to_string());
     let (ok, text) = match &r.status {
         EchoStatus::Reply => {
@@ -837,16 +913,19 @@ mod tests {
         );
     }
 
+    /// A ping started elsewhere shows as what it is, ICMP, and leaves the
+    /// tab's own settings (count, port) as they were.
     #[test]
     fn a_full_scan_ping_leaves_the_tab_settings() {
         let ctx = egui::Context::default();
         let mut t = PingTool {
             mode: Mode::Tcp,
+            port: 8443,
             count: 0,
             ..Default::default()
         };
         t.run(&ctx, "127.0.0.1", 1);
-        assert!((t.mode == Mode::Tcp, t.count) == (true, 0));
+        assert!((t.mode == Mode::Icmp, t.count, t.port) == (true, 0, 8443));
         assert_eq!(t.host, "127.0.0.1");
         if let Some(j) = &t.job {
             j.stop();
@@ -998,10 +1077,46 @@ mod tests {
             panic!("expected a reply");
         };
         assert_eq!(row.len(), cols);
-        let Ev::Reply { row, .. } = icmp_line(addr.ip(), 1, 32, 200) else {
+        let Ev::Reply { row, .. } = icmp_ev(addr.ip(), 1, 32, &icmp::echo(addr.ip(), 128, 200, 32))
+        else {
             panic!("expected a reply");
         };
         assert_eq!(row.len(), cols);
+    }
+
+    /// An error from no one is this computer's: before any reply it stops
+    /// the run (as Traceroute does) instead of counting as loss.
+    #[test]
+    fn a_send_this_computer_refuses_stops_the_run() {
+        let echo = |from: Option<IpAddr>, status| icmp::EchoResult {
+            from,
+            rtt_ms: 0.0,
+            ttl: None,
+            status,
+            mtu: None,
+        };
+        let refused = echo(
+            None,
+            EchoStatus::Error("not sent: blocked by a firewall on this computer".into()),
+        );
+        assert_eq!(
+            local_error(&refused),
+            Some("not sent: blocked by a firewall on this computer")
+        );
+        assert!(stopped_here("ping not found").ends_with("That's this computer, not the network"));
+        // A router's answer, a timeout or an unreachable is the network's.
+        let router = Some(IpAddr::from([192, 0, 2, 1]));
+        for r in [
+            echo(router, EchoStatus::Error("ICMP type 12 code 0".into())),
+            echo(None, EchoStatus::Timeout),
+            echo(
+                None,
+                EchoStatus::Unreachable("network is unreachable".into()),
+            ),
+            echo(router, EchoStatus::Reply),
+        ] {
+            assert_eq!(local_error(&r), None, "{r:?}");
+        }
     }
 
     #[test]

@@ -71,7 +71,10 @@ pub(super) fn mx(c: &Client, d: &str) -> (Check, MxInfo) {
             info.ips.extend(ips);
         }
         if bad == 0 {
-            k.pass(format!("{} MX host(s), all resolve", mxs.len()));
+            k.pass(format!(
+                "{}, all resolve",
+                crate::widgets::plural(mxs.len(), "MX host", "MX hosts")
+            ));
         } else if bad == mxs.len() {
             k.fail("no working MX host: inbound mail will bounce");
         }
@@ -726,14 +729,14 @@ pub(super) fn dkim(c: &Client, d: &str, extra: &[String]) -> Check {
         if !failed.is_empty() {
             let list: Vec<String> = failed.iter().map(|(s, e)| format!("{s} ({e})")).collect();
             k.warn(format!(
-                "{} selector lookup(s) failed, results may be incomplete: {}",
-                failed.len(),
+                "{} failed, results may be incomplete: {}",
+                crate::widgets::plural(failed.len(), "selector lookup", "selector lookups"),
                 list.join(", ")
             ));
         }
         if found == 0 {
             k.warn(format!(
-                "no DKIM key on {} common selectors; check a received message's DKIM-Signature s= tag and add it above",
+                "no DKIM key on {} common selectors; check a received message's DKIM-Signature s= tag and add it in Options › DKIM",
                 sels.len() - failed.len()
             ));
         }
