@@ -158,7 +158,7 @@ impl AdvancedTool {
         }
         widgets::error(ui, &self.err);
         if let Some(n) = &self.note {
-            ui.label(RichText::new(format!("⚠ {n}")).color(widgets::warn()));
+            widgets::warning(ui, n);
         }
         ui.separator();
 
@@ -167,6 +167,9 @@ impl AdvancedTool {
             ui,
             |ui| {
                 if !done.is_empty() {
+                    // The domain checked first: what the counts are about.
+                    ui.label(RichText::new(&self.ran.0).strong());
+                    ui.separator();
                     for s in [Status::Fail, Status::Warn, Status::Pass] {
                         let n = done.iter().filter(|&&d| d == s).count();
                         ui.label(

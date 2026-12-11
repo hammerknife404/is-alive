@@ -1,69 +1,122 @@
 //! Registration lookup using the IANA WHOIS directory and registry referral.
+use crate::input::Field;
 use crate::job::{Job, pump};
-use crate::widgets;
-use eframe::egui;
+use crate::widgets::{self, Action};
+use eframe::egui::{self, RichText};
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
+/// What a lookup found: the server that answered, the text to show, copy
+/// and save, and, when the registry IANA pointed to didn't answer, why.
+#[derive(Debug, PartialEq)]
+struct Record {
+    server: String,
+    text: String,
+    note: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Whois {
-    query: String,
-    result: String,
+    /// The name the last lookup asked about, as read from the box then.
+    ran: String,
+    found: Option<Record>,
     error: Option<String>,
-    job: Option<Job<Result<String, String>>>,
+    /// Stop was pressed before an answer came.
+    stopped: bool,
+    job: Option<Job<Result<Record, String>>>,
 }
+
 impl Whois {
-    pub fn ui(&mut self, ui: &mut egui::Ui) {
+    /// The WHOIS view, laid out like every run-bar tab. `query` is the box
+    /// it shares with DNS records: a name typed in one is there in the other.
+    pub fn ui(&mut self, ui: &mut egui::Ui, query: &mut String) {
         let running = pump(&mut self.job, |r| match r {
-            Ok(text) => self.result = text,
+            Ok(rec) => self.found = Some(rec),
             Err(e) => self.error = Some(e),
         });
+        let mut enter = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label("Domain or IP");
-            let field = widgets::add_text_edit(
+            enter |= widgets::field(
                 ui,
-                egui::TextEdit::singleline(&mut self.query).hint_text("example.com"),
+                "Name or IP",
+                Field::Name,
+                query,
+                widgets::MAIN_W,
+                "example.com or 8.8.8.8",
             );
-            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if ui
-                .add_enabled(!running, egui::Button::new("Look up"))
-                .clicked()
-                || (enter && !running)
-            {
-                self.error = None;
-                match crate::input::dns_name(&self.query) {
-                    Ok(q) => {
-                        self.result.clear();
-                        self.job = Some(Job::spawn(ui.ctx(), move |tx| tx.send(lookup(&q))));
-                    }
-                    Err(e) => self.error = Some(e),
-                }
-            }
-            if running {
-                widgets::spinner(ui);
+            match widgets::run_button(ui, running, enter) {
+                Action::Start => self.start(ui.ctx(), query),
                 // The lookup ends by itself within its deadline; Stop lets
                 // go of it now.
-                if ui.button("■ Stop").clicked() {
+                Action::Stop => {
                     self.job = None;
-                    self.error = Some("Stopped".into());
+                    self.stopped = true;
                 }
+                Action::None => {}
             }
         });
         widgets::toolbar_note(
             ui,
-            "Registration records from IANA and the responsible registry. Some registries restrict WHOIS or redact contact information.",
+            "Registration records from IANA and the registry it points to. Some registries \
+             limit WHOIS or hide contact details.",
         );
         widgets::error(ui, &self.error);
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(!self.result.is_empty(), |ui| {
-                widgets::copy_button(ui, || self.result.clone());
-                widgets::save_button(ui, "whois", || self.result.clone());
+        if let Some(n) = self.found.as_ref().and_then(|f| f.note.as_deref()) {
+            widgets::warning(ui, n);
+        }
+        ui.separator();
+        widgets::status_row(
+            ui,
+            |ui| {
+                if self.stopped {
+                    ui.weak("Stopped");
+                } else if let Some(f) = &self.found {
+                    ui.label(RichText::new(&self.ran).strong());
+                    ui.separator();
+                    ui.label(format!("answered by {}", f.server));
+                }
+            },
+            |ui| {
+                let text = self.found.as_ref().map(|f| f.text.clone());
+                ui.add_enabled_ui(text.is_some(), |ui| {
+                    widgets::save_button(ui, "whois", || text.clone().unwrap_or_default());
+                    widgets::copy_button(ui, || text.clone().unwrap_or_default());
+                });
+            },
+        );
+        let Some(found) = &self.found else {
+            // After a run the error or "Stopped" above says what happened.
+            if !running && self.error.is_none() && !self.stopped {
+                widgets::empty_state(
+                    ui,
+                    "Look up a registration",
+                    "Enter a domain or IP and press Enter: who registered it, with which \
+                     registrar, when it expires and its name servers, or which network an \
+                     address belongs to. Needs outbound TCP port 43.",
+                    &[],
+                );
+            }
+            return;
+        };
+        egui::ScrollArea::vertical()
+            .auto_shrink(false)
+            .show(ui, |ui| {
+                ui.add(egui::Label::new(RichText::new(&found.text).monospace()).selectable(true));
             });
-        });
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.monospace(&self.result);
-        });
+    }
+
+    fn start(&mut self, ctx: &egui::Context, query: &str) {
+        self.error = None;
+        self.stopped = false;
+        match crate::input::dns_name(query) {
+            Ok(q) => {
+                self.found = None;
+                self.ran = q.clone();
+                self.job = Some(Job::spawn(ctx, move |tx| tx.send(lookup(&q))));
+            }
+            Err(e) => self.error = Some(e),
+        }
     }
 }
 /// Longest one server may take, from connecting to its last byte: a server
@@ -138,18 +191,33 @@ fn referral(text: &str) -> Option<&str> {
         .then_some(host)
     })
 }
-fn lookup(name: &str) -> Result<String, String> {
-    let directory = query("whois.iana.org", name)?;
-    if let Some(server) = referral(&directory) {
-        match query(server, name) {
-            Ok(record) => Ok(format!("Query: {name}\nServer: {server}\n\n{record}")),
-            Err(e) => Ok(format!(
-                "IANA directory response\n\n{directory}\nRegistry lookup failed: {e}"
-            )),
-        }
-    } else {
-        Ok(format!("Server: whois.iana.org\n\n{directory}"))
-    }
+const IANA: &str = "whois.iana.org";
+
+fn lookup(name: &str) -> Result<Record, String> {
+    let directory = query(IANA, name)?;
+    Ok(match referral(&directory) {
+        Some(server) => match query(server, name) {
+            Ok(record) => Record {
+                server: server.into(),
+                text: format!("Query: {name}\nServer: {server}\n\n{record}"),
+                note: None,
+            },
+            Err(e) => Record {
+                server: IANA.into(),
+                text: format!(
+                    "IANA directory response\n\n{directory}\nRegistry lookup failed: {e}"
+                ),
+                note: Some(format!(
+                    "{server} didn't answer, so this is IANA's directory entry only: {e}"
+                )),
+            },
+        },
+        None => Record {
+            server: IANA.into(),
+            text: format!("Server: {IANA}\n\n{directory}"),
+            note: None,
+        },
+    })
 }
 #[cfg(test)]
 mod tests {

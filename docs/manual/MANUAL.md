@@ -708,7 +708,7 @@ How to read it: the gateway and a switch (both Ubiquiti, with SSH open: infrastr
 
 **What it's for:** checking that names turn into the right addresses, seeing any DNS record, spotting when different DNS servers give different answers, and looking up who a domain is registered with.
 
-**DNS records** and **WHOIS registration** at the top of the tab switch between the two. **DNS records** is the lookup described here; **WHOIS registration** is [below](#whois-registration).
+**DNS records** and **WHOIS registration** at the top of the tab switch between the two. **DNS records** is the lookup described here; **WHOIS registration** is [below](#whois-registration). They share the **Name or IP** box: a name typed in one is there when you switch to the other.
 
 ### Controls
 
@@ -725,15 +725,15 @@ How to read it: the gateway and a switch (both Ubiquiti, with SSH open: infrastr
 | **Authoritative** | The domain's own nameserver: what's published, before any caching. Its zone and servers are found through this computer's own DNS server, so an internal name (an AD zone) isn't sent to a public resolver and finds its own internal servers. A name no zone holds says so instead of showing a root server's answer |
 | **Compare all** | All of the above side by side, with a warning wherever answers differ |
 
-The line under the toolbar reminds you what the chosen resolver means. The status row counts the records and how long it took.
+The line under the toolbar reminds you what the chosen resolver means. The status row names what ran (*example.com · MX via Cloudflare 1.1.1.1*), then how many records came back and how long it took; after an error, the error above it says what went wrong instead.
 
 ### WHOIS registration
 
-Type a domain (or an address) and click **Look up** or press **Enter**. is-alive asks IANA's WHOIS server which registry holds it, then asks that registry, and shows its answer with the server's name at the top. If the registry can't be reached, IANA's own answer is shown with the reason. **Copy** and **Save…** keep the text.
+Laid out like every tab: type a domain (or an address) in **Name or IP** and click **▶ Start** or press **Enter**. is-alive asks IANA's WHOIS server which registry holds it, then asks that registry, and shows its answer. The status row names what was looked up and the server that answered (*example.com · answered by whois.verisign-grs.com*), with **Copy** and **Save…** on the right. If the registry can't be reached, IANA's own answer is shown, with an amber line above saying which registry didn't answer and why.
 
 - WHOIS needs outbound TCP port 43, which some office and guest networks block.
 - Registries often hide contact details, and some no longer answer WHOIS at all.
-- Each server gets 8 seconds a read and 20 seconds in all, and an answer over 256 KiB is refused. **■ Stop** (beside the spinner) lets go of a lookup at once. The answer is shown without control or right-to-left characters, which could hide or rearrange what's on screen.
+- Each server gets 8 seconds a read and 20 seconds in all, and an answer over 256 KiB is refused. **■ Stop** (or Esc) lets go of a lookup at once; the status row then says *Stopped*. The answer is shown without control or right-to-left characters, which could hide or rearrange what's on screen.
 
 ### Example 1: where does a domain's email go?
 

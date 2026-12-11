@@ -381,7 +381,10 @@ pub(super) fn smtp(c: &Client, mx: &MxInfo) -> Check {
                 ));
                 if let Some(d) = days.filter(|&d| (0..tls::SOON_DAYS).contains(&d)) {
                     ok = false;
-                    k.warn(format!("{h}: certificate expires in {d} day(s)"));
+                    k.warn(format!(
+                        "{h}: certificate expires in {}",
+                        crate::widgets::plural(d as usize, "day", "days")
+                    ));
                 }
             }
             if let Some(e) = &p.cert_error {
@@ -428,8 +431,8 @@ pub(super) fn smtp(c: &Client, mx: &MxInfo) -> Check {
                 ""
             };
             k.pass(format!(
-                "{good}/{} MX host(s): greeting, STARTTLS with a valid certificate{relay}",
-                results.len()
+                "{good}/{}: greeting, STARTTLS with a valid certificate{relay}",
+                crate::widgets::plural(results.len(), "MX host", "MX hosts")
             ));
         }
         if mx.hosts.len() > MAX_HOSTS {

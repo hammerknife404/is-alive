@@ -74,6 +74,8 @@ pub struct DnsTool {
     run_started: Option<String>,
     /// Query, type and source of the last run, for the report header.
     ran: String,
+    /// The same for the status row: the name, then "TYPE via resolver".
+    ran_shown: Option<(String, String)>,
     records: Vec<(String, String, String)>,
     notes: Vec<String>,
     took: Option<f64>,
@@ -91,6 +93,7 @@ impl Default for DnsTool {
             job: None,
             run_started: None,
             ran: String::new(),
+            ran_shown: None,
             records: Vec::new(),
             notes: Vec::new(),
             took: None,
@@ -120,7 +123,7 @@ impl DnsTool {
         });
         ui.separator();
         if self.registration {
-            self.whois.ui(ui);
+            self.whois.ui(ui, &mut self.query);
             return;
         }
         let running = self.poll();
@@ -183,12 +186,20 @@ impl DnsTool {
         widgets::status_row(
             ui,
             |ui| {
-                if let Some(ms) = self.took {
-                    ui.label(format!(
-                        "{} record(s) in {}",
-                        self.records.len(),
-                        widgets::fmt_ms(ms)
-                    ));
+                // What ran, then how many came back; after an error, the
+                // error above says it.
+                if let Some((name, what)) = &self.ran_shown {
+                    ui.label(RichText::new(name).strong());
+                    ui.separator();
+                    ui.label(what);
+                    if let (Some(ms), None) = (self.took, &self.err) {
+                        ui.separator();
+                        ui.label(format!(
+                            "{} in {}",
+                            widgets::plural(self.records.len(), "record", "records"),
+                            widgets::fmt_ms(ms)
+                        ));
+                    }
                 }
             },
             |ui| {
@@ -304,6 +315,7 @@ impl DnsTool {
         self.took = None;
         self.records.clear();
         self.notes.clear();
+        self.ran_shown = None;
         let q = match crate::input::dns_name(&self.query) {
             Ok(q) => q,
             Err(e) => return self.err = Some(e),
@@ -336,6 +348,7 @@ impl DnsTool {
             self.rtype
         };
         self.ran = format!("{q} ({shown}) via {}", source.label());
+        self.ran_shown = Some((q.clone(), format!("{shown} via {}", source.label())));
         self.run_started = Some(log::now());
         self.job = Some(Job::spawn(ctx, move |tx| {
             let t0 = Instant::now();
