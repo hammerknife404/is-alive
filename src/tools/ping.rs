@@ -794,7 +794,7 @@ fn local_error(r: &icmp::EchoResult) -> Option<&str> {
 
 /// Why a run stopped on this computer's error `m`.
 fn stopped_here(m: &str) -> String {
-    format!("stopped: {m}. That's this computer, not the network")
+    format!("Stopped: {m}. That's this computer, not the network")
 }
 
 /// One ICMP ping: its line and row, or, before anything has answered

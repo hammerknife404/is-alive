@@ -337,7 +337,7 @@ Files dropped while Config Export is still reading others wait their turn and ar
 - **The status row** shows the address being pinged, then, from the first ping sent, **Sent** and **Received**, **Loss** (green at 0%, amber for some loss, red for 100%) and **Min / Avg / Max** round-trip time.
 - **The graph** draws each reply as a point on a green line; a red tick is a reply that never came back. The scale in the top left corner is the highest reply time on screen.
 - **Each line** is one ping: `#3  reply from 1.1.1.1: bytes=32 time=12.6 ms ttl=57`. (From a real network, `1.1.1.1` replies with a TTL around 50 to 60.) Lost ones say *request timed out*, or why: *TTL expired in transit*, *destination unreachable*. A router's *redirect* along the way isn't counted against the ping: the reply after it is.
-- **A ping this computer can't send** (no ping program, a firewall on this computer refusing it) stops the run before anything has answered, in red under the run bar: *stopped: … That's this computer, not the network*. It isn't counted as loss. After a reply, the same error is a lost ping like any other (the link went away mid-run).
+- **A ping this computer can't send** (no ping program, a firewall on this computer refusing it) stops the run before anything has answered, in red under the run bar: *Stopped: … That's this computer, not the network*. It isn't counted as loss. After a reply, the same error is a lost ping like any other (the link went away mid-run).
 
 ### Waking a device (Wake-on-LAN)
 
