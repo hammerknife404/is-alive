@@ -1397,13 +1397,14 @@ Select `Sunny-Harbor-2026` and press **Ctrl+R**: the line becomes `Guest Wi-Fi p
 
 | Control | What it does |
 |---|---|
-| **Server** | **Download a file** (default): Cloudflare's 25 MB test file, or any large file's direct link. **speed.cloudflare.com**: Cloudflare's full test, download and upload, and it names the data centre and ISP. **Upload to a URL**: posts data to a server that accepts and discards it, such as your own or a LibreSpeed server's `…/backend/empty.php` |
-| **Servers ▾** | Next to the URL for **Download a file** and **Upload to a URL**: free public test servers by region (US East, Central, West, Canada, Europe) from Cloudflare, Hetzner, Vultr, OVH, ThinkBroadband and LibreSpeed hosts. Picking one fills in the URL; the one in use is highlighted, and hovering **Servers** names it |
+| **Server** | **Cloudflare / Download / Upload**, with **▶ Start** right after it (Start stays put whichever you pick; hover each choice for its full name). **Download** (default) downloads a file: Cloudflare's 25 MB test file, or any large file's direct link. **Cloudflare** is Cloudflare's full test (speed.cloudflare.com), download and upload, and it names the data centre and ISP. **Upload** posts data to a URL that accepts and discards it, such as your own server or a LibreSpeed server's `…/backend/empty.php` |
+| **The link** | (Download and Upload) The file's or upload URL's address, after **▶ Start**, or on a row of its own under the choice on a narrow window. Enter in it starts the test |
+| **Servers ▾** | Beside the link: free public test servers by region (US East, Central, West, Canada, Europe) from Cloudflare, Hetzner, Vultr, OVH, ThinkBroadband and LibreSpeed hosts. Picking one fills in the link; the one in use is highlighted, and hovering **Servers ▾** names it |
 | **Duration** | Seconds per direction (5–60, default 10) |
 | **Streams** | Parallel connections (1–16, default 4; 4 suits most lines) |
 | **Download / Upload** | Which directions to test (a file can only be downloaded; an upload URL only uploaded) |
 
-A test runs in three phases: 40 latency probes with the line idle, then the download, then the upload, measuring latency the whole time. The first part of each transfer (1 to 3 seconds of the connection getting up to speed) is left out of the result. When **Download a file** or **Upload to a URL** is used, latency is measured to `1.1.1.1`, so it reads your line rather than the path to that server.
+A test runs in three phases: 40 latency probes with the line idle, then the download, then the upload, measuring latency the whole time. The first part of each transfer (1 to 3 seconds of the connection getting up to speed) is left out of the result. With **Download** or **Upload**, latency is measured to `1.1.1.1`, so it reads your line rather than the path to that server.
 
 **The test fills the line while it runs.** On a gigabit line that's over 1 GB each way: mind metered or mobile connections, and warn anyone on a call.
 
@@ -1418,7 +1419,7 @@ A test runs in three phases: 40 latency probes with the line idle, then the down
 | **VoIP MOS** | A call-quality score from latency, jitter and loss (simplified ITU-T G.107 E-model): 4.34+ Excellent, 4.03 Good, 3.6 Fair, 3.1 Poor, below that Bad | 4.0 or more |
 | **Bufferbloat** | How much latency rises under load, graded A+ to F (below) | A or A+ |
 
-The table under the graphs gives every figure per phase (Idle, Download, Upload), with **Added** (latency added under load) and **MOS**. Below it, the findings say in plain words what's over target.
+A line above the figures says where the test ran (with **Cloudflare**, the data centre and the ISP) and how latency was measured (*latency by ICMP to 1.1.1.1*). The table under the graphs gives every figure per phase (Idle, Download, Upload), with **Added** (latency added under load) and **MOS**. Below it, the findings say in plain words what's over target.
 
 ### Bufferbloat grades
 
@@ -1448,7 +1449,7 @@ Reading it: the line is fast, and calls are fine while it's quiet. The moment so
 
 ### Common problems
 
-- **A direction fails with a 403, or the test is blocked** (an upload the server refused every time is a failure with the server's answer, not a speed): web filters (SonicWall Content Filtering, DNS filtering) often block speed test sites, and Cloudflare limits back-to-back tests. Try **Download a file** with a nearby server from **Servers**, or wait a minute.
+- **A direction fails with a 403, or the test is blocked** (an upload the server refused every time is a failure with the server's answer, not a speed): web filters (SonicWall Content Filtering, DNS filtering) often block speed test sites, and Cloudflare limits back-to-back tests. Pick **Download** and another nearby server from **Servers ▾**, or wait a minute.
 - **"ICMP got no replies, so latency was measured with TCP connects to port 443"**: ping is blocked on the way; the test carried on with TCP, where loss is less reliable.
 - **"IPv6 to … didn't connect, so the test ran over IPv4"**: this network's IPv6 looks broken: it hands out IPv6 addresses but can't route IPv6. Worth fixing (devices will be slow to connect elsewhere too), and the test carries on over IPv4.
 - **A link to a download page rather than the file**: the test says so. Use the file's direct link.
@@ -1936,7 +1937,7 @@ sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
 | Advanced: SMTP says port 25 is probably blocked | The ISP or office firewall blocks outbound mail: normal, not the domain's fault |
 | DNS Lookup's WHOIS: *Cannot reach …:43* | The network blocks outbound TCP port 43: try from another network |
 | Advanced: blacklists *couldn't check* | Those lists refuse public resolvers: set **Options › Resolver** to the office's DNS |
-| Speed Test blocked or 403 | Web filtering, or Cloudflare rate-limiting: use **Download a file** with a server from **Servers** |
+| Speed Test blocked or 403 | Web filtering, or Cloudflare rate-limiting: pick **Download** and a server from **Servers ▾**, or wait a minute |
 | Map empty | Nothing seen yet: **Scan this network**, or open a backup in Config Export |
 | Status bar WAN says *unknown* | No internet, or OpenDNS blocked; *not looked up* means it's turned off in Settings |
 | Security software alerts during a scan | Expected: agree scans with the site and use the **Gentle** speed |
