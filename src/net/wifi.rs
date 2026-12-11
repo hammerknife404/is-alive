@@ -31,7 +31,7 @@ pub struct Snapshot {
     /// Channel width in MHz: 20, 40, 80, 160 or 320. On Windows, the width
     /// the access point says it operates at.
     pub width_mhz: Option<u32>,
-    /// Link rates in Mbit/s: what this computer sends (Tx) and receives
+    /// Link rates in Mbps: what this computer sends (Tx) and receives
     /// (Rx) at.
     pub tx_mbps: Option<f64>,
     pub rx_mbps: Option<f64>,
@@ -109,7 +109,7 @@ fn signal_word(dbm: i32) -> (&'static str, Status) {
     }
 }
 
-/// A rate in Mbit/s: whole where it is, else one decimal.
+/// A rate in Mbps: whole where it is, else one decimal.
 fn rate(v: f64) -> String {
     if v.fract() == 0.0 {
         format!("{v:.0}")
@@ -137,7 +137,7 @@ fn channel_key(freq_mhz: Option<u32>, channel: Option<u32>) -> Option<(Option<&'
 }
 
 /// "5 GHz channel 36 (80 MHz wide), signal -52 dBm (good), link Tx 866.7 /
-/// Rx 780 Mbit/s", as much as is known.
+/// Rx 780 Mbps", as much as is known.
 fn radio(s: &Snapshot) -> (Vec<String>, Status) {
     let mut parts = Vec::new();
     if let Some(w) = where_on(s.freq_mhz, s.channel) {
@@ -159,9 +159,9 @@ fn radio(s: &Snapshot) -> (Vec<String>, Status) {
         status = st;
     }
     match (s.tx_mbps, s.rx_mbps) {
-        (Some(t), Some(r)) => parts.push(format!("link Tx {} / Rx {} Mbit/s", rate(t), rate(r))),
-        (Some(t), None) => parts.push(format!("link Tx {} Mbit/s", rate(t))),
-        (None, Some(r)) => parts.push(format!("link Rx {} Mbit/s", rate(r))),
+        (Some(t), Some(r)) => parts.push(format!("link Tx {} / Rx {} Mbps", rate(t), rate(r))),
+        (Some(t), None) => parts.push(format!("link Tx {} Mbps", rate(t))),
+        (None, Some(r)) => parts.push(format!("link Rx {} Mbps", rate(r))),
         (None, None) => {}
     }
     (parts, status)
@@ -962,7 +962,7 @@ mod tests {
         let r = judge(&Wifi::Connected(s.clone()), "wlan0");
         assert!(
             r.detail.contains("5 GHz channel 36 (80 MHz wide)")
-                && r.detail.contains("link Tx 780 / Rx 866.7 Mbit/s"),
+                && r.detail.contains("link Tx 780 / Rx 866.7 Mbps"),
             "{}",
             r.detail
         );

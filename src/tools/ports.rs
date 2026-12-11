@@ -710,7 +710,7 @@ const PORTS_ROW_MIN: f32 = 380.0;
 /// The table's fixed columns (Port, State, Service, Time), which of them
 /// are numbers (right-aligned, the rest left), and the gap before the
 /// Details or Certificate column.
-const COLS: [f32; 4] = [64.0, 80.0, 120.0, 72.0];
+const COLS: [f32; 4] = [84.0, 80.0, 120.0, 72.0];
 const RIGHT: [bool; 4] = [true, false, false, true];
 const COL_GAP: f32 = 12.0;
 

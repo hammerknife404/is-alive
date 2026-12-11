@@ -446,10 +446,12 @@ impl PingTool {
             |ui| {
                 if let Some(ip) = self.target {
                     ui.label(RichText::new(ip.to_string()).strong());
-                    ui.separator();
                 }
                 // Nothing sent yet: no counters of nothing.
                 if sent > 0 {
+                    if self.target.is_some() {
+                        ui.separator();
+                    }
                     ui.label(format!("Sent {sent}  Received {recv}"));
                     let loss = 100.0 * (sent - recv) as f64 / sent as f64;
                     let c = if loss == 0.0 {
@@ -472,7 +474,8 @@ impl PingTool {
                 }
             },
             |ui| {
-                ui.add_enabled_ui(sent > 0, |ui| {
+                // Wake's lines are worth keeping before any ping.
+                ui.add_enabled_ui(self.output().is_some(), |ui| {
                     widgets::save_button(ui, "ping", || self.report());
                     widgets::copy_button(ui, || self.report());
                 });
