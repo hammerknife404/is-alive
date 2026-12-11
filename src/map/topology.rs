@@ -709,10 +709,10 @@ fn phones_outside(b: &mut B, voice: &[(String, Net)], zones: &[String]) {
         }
     }
     let text = format!(
-        "{} phone(s) outside the voice network ({}): {}. Most often plugged into a data \
+        "{} outside the voice network ({}): {}. Most often plugged into a data \
          port, or behind an unmanaged switch, so they get no voice VLAN tag and no LLDP-MED \
          voice policy: move them to a port with the voice VLAN, or set the VLAN on the phone.",
-        out.len(),
+        crate::widgets::plural(out.len(), "phone", "phones"),
         names.join("; "),
         describe_some(&b.nodes, &out)
     );
@@ -1221,7 +1221,7 @@ mod tests {
         assert!(
             texts
                 .iter()
-                .any(|t| t.contains("phone(s) outside the voice network (VLAN 30 VoIP"))
+                .any(|t| t.contains("phone outside the voice network (VLAN 30 VoIP"))
         );
         assert!(
             texts

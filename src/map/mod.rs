@@ -2504,7 +2504,7 @@ impl B {
                 n.details.push(format!("Serial {s}"));
             }
             if d.ports > 0 {
-                n.chip(format!("{} ports", d.ports));
+                n.chip(crate::widgets::plural(d.ports as usize, "port", "ports"));
             }
             if d.eol {
                 n.flags.push("End-of-life model".into());
@@ -3054,8 +3054,8 @@ impl B {
             self.finding(
                 Sev::Med,
                 format!(
-                    "{} device(s) on a self-assigned address (169.254.x.x): {}. {NO_DHCP}",
-                    selfie.len(),
+                    "{} on a self-assigned address (169.254.x.x): {}. {NO_DHCP}",
+                    crate::widgets::plural(selfie.len(), "device", "devices"),
                     describe_some(&self.nodes, &selfie)
                 ),
                 &selfie,
@@ -3678,7 +3678,10 @@ fn limit(b: B, input: &Input) -> Map {
                 site: nodes[p].site.clone(),
                 ..Default::default()
             };
-            more.chips = vec!["collapsed".into(), format!("{} devices", rest.len())];
+            more.chips = vec![
+                "collapsed".into(),
+                crate::widgets::plural(rest.len(), "device", "devices"),
+            ];
             more.details = rest
                 .iter()
                 .take(60)
@@ -4139,7 +4142,7 @@ mod tests {
             .find(|f| f.text.contains("self-assigned"))
             .expect("a finding");
         assert_eq!(f.sev, Sev::Med);
-        assert!(f.text.starts_with("1 device(s)"), "{}", f.text);
+        assert!(f.text.starts_with("1 device on"), "{}", f.text);
         assert!(f.text.contains("169.254.7.9") && f.text.ends_with(NO_DHCP));
         let card = m
             .nodes

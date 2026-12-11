@@ -213,7 +213,7 @@ impl MapView {
                         ui.set_height(canvas.height() - 20.0);
                         ui.horizontal(|ui| {
                             ui.strong("Layers");
-                            ui.weak(format!("{} cards", self.map.nodes.len()));
+                            ui.weak(widgets::plural(self.map.nodes.len(), "card", "cards"));
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {

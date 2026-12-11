@@ -111,17 +111,17 @@ impl Report {
             s += &format!("  {t:<18}{n:>6}\n");
         }
         s += &format!(
-            "\nRead from {} file(s) by shape: organization, networks, devices, VLANs,\n\
+            "\nRead from {} by shape: organization, networks, devices, VLANs,\n\
 appliance ports, firewall, L7, port forwarding and NAT rules, static routes,\n\
 VPN, uplinks and appliance SSIDs. Pre-shared keys, VPN, RADIUS and SNMP\n\
 secrets and PPPoE passwords never leave the file. Rule comments are kept\n\
 unless they mention a password, key or similar.\n",
-            self.files
+            crate::widgets::plural(self.files, "file", "files")
         );
         if self.withheld > 0 {
             s += &format!(
-                "{} comment(s) withheld or redacted: a password, key, email, phone or similar.\n",
-                self.withheld
+                "{} withheld or redacted: a password, key, email, phone or similar.\n",
+                crate::widgets::plural(self.withheld, "comment", "comments")
             );
         }
         s
