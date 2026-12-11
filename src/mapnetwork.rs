@@ -47,8 +47,8 @@ impl Doc {
             self.actions.len(),
         );
         s += "\nOnly the map's data block is read, as plain values: the page's code never runs.\n\
-Open the Map tab to see it in is-alive's style; a sweep of the same network marks\n\
-which devices answer.\n";
+Show on Map draws it in is-alive's style; a sweep of the same network marks which\n\
+devices answer.\n";
         s
     }
 }

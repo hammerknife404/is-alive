@@ -439,15 +439,7 @@ impl MapView {
                                                 // At least 28 high (a long
                                                 // finding wraps taller).
                                                 ui.set_min_height(crate::theme::TARGET_H);
-                                                let (d, _) = ui.allocate_exact_size(
-                                                    vec2(10.0, 16.0),
-                                                    Sense::hover(),
-                                                );
-                                                ui.painter().circle_filled(
-                                                    d.center() - vec2(0.0, 2.0),
-                                                    4.0,
-                                                    c,
-                                                );
+                                                sev_word(ui, *sev, c);
                                                 ui.add(
                                                     egui::Label::new(text).wrap().selectable(false),
                                                 );
@@ -536,6 +528,21 @@ fn pill(ui: &mut Ui, rect: Rect, y: f32, text: &str, tip: &str) -> Option<egui::
         )
         .on_hover_text(tip),
     )
+}
+
+/// How bad a finding is, in words as well as colour ("high", "med",
+/// "low"), in a column of its own as the inspector has it.
+fn sev_word(ui: &mut Ui, sev: Sev, c: Color32) {
+    ui.allocate_ui_with_layout(
+        vec2(34.0, ui.spacing().interact_size.y),
+        egui::Layout::left_to_right(egui::Align::Min),
+        |ui| {
+            ui.set_min_width(34.0 - ui.spacing().item_spacing.x);
+            ui.add(
+                egui::Label::new(RichText::new(sev.label()).monospace().color(c)).selectable(false),
+            );
+        },
+    );
 }
 
 /// A row's count, right-aligned: part of the row, so not selectable.

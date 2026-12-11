@@ -1260,7 +1260,7 @@ Notes kept on this computer are in `map-notes.json` beside the settings. The **C
 - **The map's summary** at the top: what it is and how much it holds.
 - **Sites:** each site with a ▾/▸ toggle to collapse or expand it; **Collapse all**, **Expand all**; click a site's name to select its cards and bring it into view. You can also click a site's title on the map.
 - **Roles** with counts; click one to fade those cards out.
-- **Action items** (the findings), worst first; click one to select the devices it's about.
+- **Action items** (the findings), worst first, each marked **high**, **med** or **low**; click one to select the devices it's about. The findings chip in the toolbar opens Layers here.
 
 **Findings** come only from evidence: telnet open, FTP open, management only over plain HTTP, an address answering from two MACs (a duplicate IP), devices on a self-assigned 169.254.x.x address (DHCP didn't answer them: check the DHCP server or scope and the switch port), a client on the address of the gateway, a switch, an access point, a server or other network gear (an address clash, naming both; high on the gateway's), firewall management allowed on a WAN interface, unidentified uplinks, end-of-life models, mixed firmware on one model, devices in the swept range that didn't answer, and more. **More › Copy findings** puts them in a ticket.
 
