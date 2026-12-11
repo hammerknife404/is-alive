@@ -322,9 +322,9 @@ Files dropped while Config Export is still reading others wait their turn and ar
 | **Host** | A name (`printer01`, `google.com`) or address (`192.168.1.1`, `2606:4700::1111`). A MAC address, or a name the last sweep or the Map saw with a MAC, makes it a **Wake** instead (below) |
 | **▶ Start / ■ Stop** | Start the run (or press Enter); stop it (or press Esc) |
 | **▶ Wake / ▶ Wake & wait** | (In Start's place when **Host** is a MAC) Send Wake-on-LAN; with an address known, then wait for the device to come up. A line beside it, in the **ICMP / TCP** switch's place, says what it will do |
-| **ICMP / TCP / MTU / Wake** | **ICMP** is the classic ping. **TCP** times a connection to a port instead, for devices and firewalls that ignore ICMP. **MTU** finds the largest packet that reaches the host whole ([below](#path-mtu-to-a-host-mtu)). **Wake** sends Wake-on-LAN ([below](#waking-a-device-wake-on-lan)) |
+| **ICMP / TCP / MTU / Wake** | **ICMP** is the classic ping. **TCP** times a connection to a port instead, for devices and firewalls that ignore ICMP. **MTU** finds the largest packet that reaches the host whole ([below](#path-mtu-to-a-host-mtu)). **Wake** sends Wake-on-LAN ([below](#waking-a-device-wake-on-lan)). On a narrow window the switch (and **Port** after it) moves to a second row, under **Host** |
 | **Port** | (TCP only) The port to connect to; 443 by default |
-| **Count** | How many pings; **0** keeps going until you stop it |
+| **Count** | (Under **Options**) How many pings; **0** keeps going until you stop it |
 | **Interval** | Time between pings (100 ms to 60 s; default 1000 ms) |
 | **Timeout** | How long to wait for each reply before calling it lost (default 1000 ms) |
 | **Size** | (ICMP only) The size of each ping's data, in bytes (default 32) |
@@ -332,15 +332,16 @@ Files dropped while Config Export is still reading others wait their turn and ar
 
 ### Reading the result
 
-- **The status row** shows the address being pinged, **Sent** and **Received**, **Loss** (green at 0%, amber for some loss, red for 100%) and **Min / Avg / Max** round-trip time.
+- **The status row** shows the address being pinged, then, from the first ping sent, **Sent** and **Received**, **Loss** (green at 0%, amber for some loss, red for 100%) and **Min / Avg / Max** round-trip time.
 - **The graph** draws each reply as a point on a green line; a red tick is a reply that never came back. The scale in the top left corner is the highest reply time on screen.
 - **Each line** is one ping: `#3  reply from 1.1.1.1: bytes=32 time=12.6 ms ttl=57`. (From a real network, `1.1.1.1` replies with a TTL around 50 to 60.) Lost ones say *request timed out*, or why: *TTL expired in transit*, *destination unreachable*. A router's *redirect* along the way isn't counted against the ping: the reply after it is.
+- **A ping this computer can't send** (no ping program, a firewall on this computer refusing it) stops the run before anything has answered, in red under the run bar: *stopped: … That's this computer, not the network*. It isn't counted as loss. After a reply, the same error is a lost ping like any other (the link went away mid-run).
 
 ### Waking a device (Wake-on-LAN)
 
 Pick **Wake** beside **ICMP** and **TCP**, type the device's MAC in **Host** (`00:11:32:ab:cd:ef`, or with dashes) and press **▶ Wake**: it sends a Wake-on-LAN packet that turns on a computer that's asleep or shut down, if its network card is set up for it. Typing a MAC picks **Wake** by itself (and goes back to ICMP or TCP when the box no longer holds a MAC). With **Wake** picked, a name the last sweep or the Map saw with a MAC (`FRONTDESK-PC`, `frontdesk-pc.local`) wakes that device too; with **ICMP** or **TCP** a name is always pinged. With nothing to wake in the box, **▶ Wake** is greyed out and says what to type. Beside the switch a line says what it will do, cut short with … on a narrow window (the button's tooltip has it whole).
 
-With an address known the button reads **Wake & wait**: after the packet it pings that address every 5 seconds for up to 3 minutes and ends with *is up after N s* or *No answer*. The address is the one typed after the MAC (`00:11:32:ab:cd:ef 192.168.1.50`), else where the last sweep or the Map saw that MAC. With none it only sends the packet; ping it yourself a minute later.
+With an address known the button reads **Wake & wait**: after the packet it pings that address every 5 seconds for up to 3 minutes and ends with *is up after N s* or *No answer*. The address is the one typed after the MAC (`00:11:32:ab:cd:ef 192.168.1.50`), else where the last sweep or the Map saw that MAC. With none it only sends the packet; ping it yourself a minute later. Those pings are fixed, so **Wake** has no **Options**. If this computer can't send them, the wait stops at once and says so, as a ping does.
 
 Where the packet goes:
 
@@ -398,7 +399,7 @@ How to read it:
 
 - **"could not resolve …"**: the name doesn't exist, or DNS isn't working. Try the address instead, and check the name in [DNS Lookup](#8-dns-lookup).
 - **All replies lost to one device, others fine**: many devices (Windows PCs by default, some cameras) don't answer ping. Try **TCP** with a port it serves (3389 for a Windows PC with Remote Desktop, 80 or 443 for a web interface).
-- **Linux, every ping fails at once with an error**: see [Troubleshooting → Ping doesn't work on Linux](#ping-doesnt-work-on-linux).
+- **It stops at once with *That's this computer, not the network***: the ping never left this computer. On Linux, see [Troubleshooting → Ping doesn't work on Linux](#ping-doesnt-work-on-linux); on Windows, check a firewall or security product on this computer isn't blocking is-alive.
 
 **CSV columns** (when exported from Results): target, mode, port, seq, from, status, rtt_ms, ttl, bytes. A **Path MTU** run's: target, status, largest, detail.
 
@@ -1909,7 +1910,7 @@ On Wayland, is-alive hands its icon to the desktop itself, because an AppImage i
 
 ### Ping doesn't work on Linux
 
-is-alive pings without root using the kernel's unprivileged ping sockets, which most distributions allow. If yours doesn't (`net.ipv4.ping_group_range` doesn't include your group), it falls back to the system `ping` command; if that's missing too, every ping says so. Allow it with:
+is-alive pings without root using the kernel's unprivileged ping sockets, which most distributions allow. If yours doesn't (`net.ipv4.ping_group_range` doesn't include your group), it falls back to the system `ping` command; if that's missing too, Ping stops at the first ping and says so (*ping not found. That's this computer, not the network*). Allow it with:
 
 ```sh
 sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"
