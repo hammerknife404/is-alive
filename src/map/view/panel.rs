@@ -726,7 +726,7 @@ pub(super) fn run_section(ui: &mut Ui, card: &str, r: &Run, busy: bool) -> Optio
                 if ui
                     .add_enabled(
                         !busy,
-                        egui::Button::new("Open in tab")
+                        egui::Button::new("Open in a tab")
                             .frame(false)
                             .min_size(vec2(0.0, insp::ICON.y)),
                     )

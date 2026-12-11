@@ -837,7 +837,7 @@ impl MapView {
         }
         if let Some(url) = admin
             && sep
-                .add(ui, egui::Button::new("Open web admin"))
+                .add(ui, egui::Button::new("Web"))
                 .on_hover_text(format!("Open {url} in your browser"))
                 .clicked()
         {

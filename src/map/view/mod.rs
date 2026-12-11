@@ -48,7 +48,7 @@ pub enum Action {
     Trace(String),
     /// Put this address in Domain join's Other computers box.
     Join(String),
-    /// Open the Site Bundle window.
+    /// Open the Claude Handoff window.
     Bundle,
     /// The accuracy note was closed: don't show it again.
     HideNote,
@@ -106,7 +106,7 @@ pub struct Sources<'a> {
     pub export: &'a ExportTool,
     pub info: &'a HostInfo,
     /// Ping, Port Check or Traceroute is running in its own tab: a card's
-    /// "Open in tab" waits for it. The card's own runs don't.
+    /// "Open in a tab" waits for it. The card's own runs don't.
     pub busy: bool,
     /// Show the accuracy note (until the user closes it).
     pub note: bool,
@@ -3068,7 +3068,7 @@ mod tests {
         let shown = frame(&ctx, &mut v, vec![]);
         let menu = click(&ctx, &mut v, shown.buttons[&5].center(), left);
         assert_eq!(words(&menu.panel)[0], "card 5");
-        for item in ["Ping", "Open in a tab", "Open web admin", "Copy IP"] {
+        for item in ["Ping", "Open in a tab", "Web", "Copy IP"] {
             assert!(has(&words(&menu.panel), item), "no {item:?}");
         }
         frame(&ctx, &mut v, vec![]);
@@ -3185,11 +3185,11 @@ mod tests {
         ] {
             assert!(has(&menu, item), "no {item:?} in {menu:?}");
         }
-        assert!(!has(&menu, "Open web admin"));
+        assert!(!has(&menu, "Web"));
         // A switch: its web admin too.
         v.map.nodes[3].ip = ip(3);
         v.map.nodes[3].zone = Zone::Switch;
-        assert!(has(&menu_on(&mut v, 3), "Open web admin"));
+        assert!(has(&menu_on(&mut v, 3), "Web"));
         // Two picked, one with an IP: Ping and Port Check that one, no
         // Traceroute or web admin; one IP line.
         v.select(Some(7));
@@ -3203,7 +3203,7 @@ mod tests {
         ] {
             assert!(has(&menu, item), "no {item:?} in {menu:?}");
         }
-        for item in ["Traceroute", "Open in a tab", "Open web admin"] {
+        for item in ["Traceroute", "Open in a tab", "Web"] {
             assert!(!has(&menu, item), "{item:?} in {menu:?}");
         }
         v.map.nodes[6].ip = ip(6);
