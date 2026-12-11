@@ -43,8 +43,12 @@ pub struct BundleTool {
     pub open: bool,
     /// The wizard's step (index into STEPS).
     step: usize,
-    /// The range step 3 sweeps; filled from this computer's LAN.
+    /// The ranges step 3 sweeps: Subnet Sweep's Ranges, else this
+    /// computer's subnet, until they're typed in here.
     range: String,
+    /// The ranges last filled in from there: while `range` still says
+    /// them, it follows the Sweep tab's box.
+    range_from: String,
     site: String,
     notes: String,
     clients: Clients,
@@ -78,6 +82,7 @@ impl Default for BundleTool {
             open: false,
             step: 0,
             range: String::new(),
+            range_from: String::new(),
             site: String::new(),
             notes: String::new(),
             clients: Clients::Anonymized,
@@ -251,8 +256,6 @@ impl BundleTool {
         })
     }
 
-    /// The Site Bundle window; call every frame, open or not, so a save
-    /// started before closing it still finishes.
     /// Another site opened: its name, and nothing typed for the last one.
     pub fn for_site(&mut self, name: Option<&str>) {
         self.site = name
@@ -266,6 +269,8 @@ impl BundleTool {
         self.step = 0;
     }
 
+    /// The Claude Handoff window; call every frame, open or not, so a save
+    /// started before closing it still finishes.
     pub fn window(&mut self, ctx: &egui::Context, src: Sources) -> Option<Ask> {
         let running = self.poll(ctx);
         if !self.open {
@@ -277,11 +282,6 @@ impl BundleTool {
         {
             // From the backup: cleaned and cut like a typed name.
             self.site = crate::input::line(name, crate::input::Field::Text.max());
-        }
-        if self.range.trim().is_empty()
-            && let Some((ip, bits)) = src.info.lan
-        {
-            self.range = crate::net::targets::subnet_cidr(ip, bits);
         }
         let mut open = self.open;
         let mut ask = None;
@@ -300,6 +300,31 @@ impl BundleTool {
         });
         self.open = open;
         ask
+    }
+
+    /// Step 3's ranges start from Subnet Sweep's Ranges (else this
+    /// computer's subnet) and follow them until they're typed in here.
+    fn follow_ranges(&mut self, src: &Sources) {
+        let lan;
+        let from = match src.sweep.ranges() {
+            Some(r) => r,
+            None => {
+                lan = src
+                    .info
+                    .lan
+                    .map(|(ip, bits)| crate::net::targets::subnet_cidr(ip, bits));
+                match lan.as_deref() {
+                    Some(l) => l,
+                    None => return,
+                }
+            }
+        };
+        let ours =
+            self.range.trim().is_empty() || self.range == self.range_from || self.range == from;
+        if ours && (self.range != from || self.range_from != from) {
+            self.range = from.to_string();
+            self.range_from = from.to_string();
+        }
     }
 
     /// The steps across the top: done ones ticked, this one lit; any can
@@ -370,10 +395,14 @@ impl BundleTool {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if self.step + 1 < STEPS.len() {
                     let next = format!("Next: {} ›", STEPS[self.step + 1]);
-                    if ui
-                        .add(widgets::primary(&next).min_size(egui::vec2(0.0, ROW_H)))
-                        .clicked()
-                    {
+                    // One main button on screen: a step's own (Open files…,
+                    // Sweep) until it's done, then Next.
+                    let next = if self.step_done(src) {
+                        widgets::primary(&next)
+                    } else {
+                        egui::Button::new(next)
+                    };
+                    if ui.add(next.min_size(egui::vec2(0.0, ROW_H))).clicked() {
                         self.step += 1;
                     }
                 } else {
@@ -383,6 +412,16 @@ impl BundleTool {
             });
         });
         ask
+    }
+
+    /// Whether this step's own button has done its job (a file open, a
+    /// sweep made), so Next is the main button; steps without one are.
+    fn step_done(&self, src: &Sources) -> bool {
+        match self.step {
+            1 => has_configs(src.export),
+            2 => src.sweep.finished().is_some(),
+            _ => true,
+        }
     }
 
     fn site_step(&mut self, ui: &mut Ui, src: &Sources) {
@@ -432,8 +471,14 @@ impl BundleTool {
         ui.add_space(6.0);
         ui.horizontal(|ui| {
             let picking = src.export.picking();
+            // The main button until something is open; then Next is.
+            let open = if has_configs(src.export) {
+                egui::Button::new("Open files…")
+            } else {
+                widgets::primary("Open files…")
+            };
             if ui
-                .add_enabled(!picking, widgets::primary("Open files…").min_size(egui::vec2(0.0, ROW_H)))
+                .add_enabled(!picking, open.min_size(egui::vec2(0.0, ROW_H)))
                 .on_hover_text("Pick backups, exports or last visit's map (.dc.html); they open in Configs and on the Map too")
                 .clicked()
             {
@@ -460,9 +505,9 @@ impl BundleTool {
                     "Last visit's map",
                     map.map(|(p, d)| {
                         format!(
-                            "{}{} device(s) · {} · updated, not rebuilt",
+                            "{}{} · {} · updated, not rebuilt",
                             map_check(&d.json, src.notes.overrides(), self.clients),
-                            d.nodes.len(),
+                            widgets::plural(d.nodes.len(), "device", "devices"),
                             export::file_name(p),
                         )
                     }),
@@ -490,17 +535,19 @@ impl BundleTool {
 
     fn sweep_step(&mut self, ui: &mut Ui, src: &Sources) -> Option<Ask> {
         let mut ask = None;
+        self.follow_ranges(src);
         ui.heading("Find what's on the network");
         ui.weak(
             "A sweep lists every device that answers: name, MAC, vendor and open \
-             management ports. Your own network is filled in; add others with spaces between.",
+             management ports. Subnet Sweep's ranges are filled in (else your own network); \
+             add others with spaces between.",
         );
         ui.label(
             RichText::new("It probes other devices: tell the site's IT contact before you start.")
                 .color(widgets::warn()),
         );
         ui.add_space(8.0);
-        ui.label("Subnets or ranges");
+        ui.label("Ranges");
         ui.horizontal(|ui| {
             let busy = src.sweep.is_running();
             let enter = widgets::line(
@@ -508,19 +555,25 @@ impl BundleTool {
                 crate::input::Field::Range,
                 &mut self.range,
                 420.0,
-                "192.168.1.0/24 10.0.0.1-50",
+                &format!("e.g. {}", crate::net::targets::EXAMPLES),
+            )
+            .on_hover_text(
+                "Subnets, ranges or addresses, with spaces between. Filled in from Subnet \
+                 Sweep's Ranges; a sweep from here puts these there too.",
             )
             .lost_focus()
                 && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            let label = if src.sweep.finished().is_some() {
-                "Sweep again"
+            // One main button on screen: Sweep until there's a sweep, then Next.
+            let swept = src.sweep.finished().is_some();
+            let button = if swept {
+                egui::Button::new("Sweep again")
             } else {
-                "Sweep"
+                widgets::primary("Sweep")
             };
             if (ui
                 .add_enabled(
                     !busy && !self.range.trim().is_empty(),
-                    widgets::primary(label).min_size(egui::vec2(0.0, ROW_H)),
+                    button.min_size(egui::vec2(0.0, ROW_H)),
                 )
                 .clicked()
                 || (enter && !busy))
@@ -545,17 +598,14 @@ impl BundleTool {
                     "Sweep inventory",
                     src.sweep
                         .finished()
-                        .map(|(range, n)| format!("{n} live host(s) · {range}")),
+                        .map(|(range, n)| inventory_line(&range, n)),
                     "Not swept yet",
                 );
                 part_row(
                     ui,
                     &mut self.use_results,
                     "Results log",
-                    (runs > 0).then(|| match targets.is_empty() {
-                        true => format!("{runs} run(s)"),
-                        false => format!("{runs} run(s): {}", targets.join(", ")),
-                    }),
+                    (runs > 0).then(|| results_line(runs, &targets)),
                     "Nothing in Results yet (Full scan fills it)",
                 );
             });
@@ -591,7 +641,7 @@ impl BundleTool {
                     "Card notes",
                     card_notes
                         .as_ref()
-                        .map(|(n, _)| format!("{n} card(s) on the live map · redacted")),
+                        .map(|(n, _)| format!("{} on the live map · redacted", cards(*n))),
                     "No notes on the live map's cards",
                 );
             });
@@ -808,12 +858,12 @@ impl BundleTool {
         part_row(
             ui,
             &mut self.use_map,
-            "Current map",
+            "Last visit's map",
             map.map(|(p, d)| {
                 format!(
-                    "{}{} device(s) · {} · updated, not rebuilt",
+                    "{}{} · {} · updated, not rebuilt",
                     map_check(&d.json, src.notes.overrides(), self.clients),
-                    d.nodes.len(),
+                    widgets::plural(d.nodes.len(), "device", "devices"),
                     export::file_name(p),
                 )
             }),
@@ -823,19 +873,14 @@ impl BundleTool {
             ui,
             &mut self.use_inventory,
             "Sweep inventory",
-            sweep
-                .as_ref()
-                .map(|(range, n)| format!("{n} live host(s) · {range}")),
+            sweep.as_ref().map(|(range, n)| inventory_line(range, *n)),
             "Run a Subnet Sweep",
         );
         part_row(
             ui,
             &mut self.use_results,
             "Results log",
-            (runs > 0).then(|| match targets.is_empty() {
-                true => format!("{runs} run(s)"),
-                false => format!("{runs} run(s): {}", targets.join(", ")),
-            }),
+            (runs > 0).then(|| results_line(runs, targets)),
             "Nothing in Results yet",
         );
         let hits = src.notes.hits();
@@ -867,7 +912,8 @@ impl BundleTool {
             "Card notes",
             card_notes.as_ref().map(|(n, _)| {
                 format!(
-                    "{n} card(s) on the live map · redacted{}",
+                    "{} on the live map · redacted{}",
+                    cards(*n),
                     check("Card notes")
                 )
             }),
@@ -876,7 +922,7 @@ impl BundleTool {
         part_row(
             ui,
             &mut self.use_skills,
-            "Claude Skills",
+            "Claude skills",
             Some(format!(
                 "/unifidump and /mapnetwork · {} KB, for a Claude without them installed",
                 crate::skills::bytes() / 1024
@@ -1071,8 +1117,8 @@ fn map_check(json: &str, ov: &crate::redact::Overrides, clients: Clients) -> Str
     }
     if named > 0 {
         what.push(format!(
-            "{named} client device name{} (Client names is {})",
-            if named == 1 { "" } else { "s" },
+            "{} (Client names is {})",
+            widgets::plural(named, "client device name", "client device names"),
             clients.label()
         ));
     }
@@ -1206,7 +1252,7 @@ fn meraki_part(n: usize, path: &Path, r: &meraki::Report, clients: Clients) -> P
 /// A backup or export open in Config Export, as the bundle lists it.
 struct Config<'a> {
     path: &'a PathBuf,
-    /// What it holds: "12 device(s)".
+    /// What it holds: "12 devices".
     detail: String,
 }
 
@@ -1221,6 +1267,11 @@ struct Configs<'a> {
     files: Vec<Config<'a>>,
 }
 
+/// A backup, an export or last visit's map is open: step 2 has something.
+fn has_configs(e: &ExportTool) -> bool {
+    e.mapnetwork().is_some() || configs(e).iter().any(|c| !c.files.is_empty())
+}
+
 /// The UniFi backups, SonicWall exports and Meraki exports open, each kind
 /// in the order opened.
 fn configs(e: &ExportTool) -> [Configs<'_>; 3] {
@@ -1233,7 +1284,7 @@ fn configs(e: &ExportTool) -> [Configs<'_>; 3] {
                 .unifis()
                 .map(|(path, r)| Config {
                     path,
-                    detail: format!("{} device(s)", r.count("device")),
+                    detail: widgets::plural(r.count("device"), "device", "devices"),
                 })
                 .collect(),
         },
@@ -1245,7 +1296,7 @@ fn configs(e: &ExportTool) -> [Configs<'_>; 3] {
                 .sonicwalls()
                 .map(|(path, r)| Config {
                     path,
-                    detail: format!("{} interface(s)", r.count("interfaces")),
+                    detail: widgets::plural(r.count("interfaces"), "interface", "interfaces"),
                 })
                 .collect(),
         },
@@ -1258,9 +1309,9 @@ fn configs(e: &ExportTool) -> [Configs<'_>; 3] {
                 .map(|(path, r)| Config {
                     path,
                     detail: format!(
-                        "{} network(s) · {} VLAN(s)",
-                        r.count("networks"),
-                        r.count("VLANs")
+                        "{} · {}",
+                        widgets::plural(r.count("networks"), "network", "networks"),
+                        widgets::plural(r.count("VLANs"), "VLAN", "VLANs")
                     ),
                 })
                 .collect(),
@@ -1311,6 +1362,29 @@ fn file_row(
         .on_hover_text(detail);
     ui.end_row();
     clicked
+}
+
+/// The Sweep inventory row's line: "12 live hosts · 192.0.2.0/24".
+fn inventory_line(range: &str, n: usize) -> String {
+    format!(
+        "{} · {range}",
+        widgets::plural(n, "live host", "live hosts")
+    )
+}
+
+/// The Results log row's line: how many runs, and their targets to check.
+fn results_line(runs: usize, targets: &[String]) -> String {
+    let n = widgets::plural(runs, "run", "runs");
+    if targets.is_empty() {
+        n
+    } else {
+        format!("{n}: {}", targets.join(", "))
+    }
+}
+
+/// "3 cards", for the Card notes row.
+fn cards(n: usize) -> String {
+    widgets::plural(n, "card", "cards")
 }
 
 /// Distinct targets in the Results log, in run order, so it's plain whether
@@ -1532,6 +1606,50 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Step 3's ranges start from Subnet Sweep's Ranges, else this
+    /// computer's subnet, and follow the Sweep tab until typed in here.
+    #[test]
+    fn the_sweep_step_starts_from_subnet_sweeps_ranges() {
+        let export = ExportTool::default();
+        let mut sweep = SweepTool::default();
+        let log = Log::default();
+        let info = HostInfo {
+            lan: Some(("192.0.2.10".parse().unwrap(), 24)),
+            ..Default::default()
+        };
+        let notes = NotesTool::default();
+        let map = crate::map::view::MapTabs::new(Default::default());
+        let mut tool = BundleTool::default();
+        let follow = |tool: &mut BundleTool, sweep: &SweepTool| {
+            tool.follow_ranges(&Sources {
+                export: &export,
+                sweep,
+                log: &log,
+                info: &info,
+                notes: &notes,
+                map: &map,
+            })
+        };
+        // The Sweep tab not shown yet: this computer's subnet.
+        follow(&mut tool, &sweep);
+        assert_eq!(tool.range, "192.0.2.0/24");
+        // Ranges set there: followed.
+        sweep.show_for_shots("198.51.100.0/24 203.0.113.1-50");
+        follow(&mut tool, &sweep);
+        assert_eq!(tool.range, "198.51.100.0/24 203.0.113.1-50");
+        // Typed in here: kept, whatever the Sweep tab says.
+        tool.range = "192.0.2.0/25".into();
+        sweep.show_for_shots("198.51.100.0/24");
+        follow(&mut tool, &sweep);
+        assert_eq!(tool.range, "192.0.2.0/25");
+        // Swept from here, the Sweep tab says the same: followed again.
+        sweep.show_for_shots("192.0.2.0/25");
+        follow(&mut tool, &sweep);
+        sweep.show_for_shots("192.0.2.0/24");
+        follow(&mut tool, &sweep);
+        assert_eq!(tool.range, "192.0.2.0/24");
     }
 
     #[test]
