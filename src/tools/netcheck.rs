@@ -225,6 +225,43 @@ impl NetCheck {
     }
 }
 
+/// Full scan's Port Check of the gateway: the address to check, or the run
+/// logged in its place.
+pub enum GatewayPorts {
+    /// Check this address's ports (Port Check's Common preset).
+    Check(String),
+    /// Subnet Sweep's Mgmt ports is Off, the choice for a network that
+    /// mustn't be port-scanned: nothing is sent, and this run says so in
+    /// Results, where the Port Check would have been.
+    Skipped(log::Entry),
+}
+
+/// A skipped Port Check's last line: Results' few words for it.
+pub const PORTS_SKIPPED: &str = "Skipped: Mgmt ports is Off";
+
+/// What Full scan does about the gateway's ports, with Subnet Sweep's Mgmt
+/// ports `off` or not. Nothing without a gateway.
+pub fn gateway_ports(gateway: Option<&str>, off: bool) -> Option<GatewayPorts> {
+    let gw = gateway?;
+    if !off {
+        return Some(GatewayPorts::Check(gw.to_string()));
+    }
+    let now = log::now();
+    Some(GatewayPorts::Skipped(log::Entry {
+        tool: "Port Check",
+        started: now.clone(),
+        ended: now,
+        text: format!(
+            "Full scan didn't check the gateway's ports ({gw}): Mgmt ports is Off in Subnet \
+             Sweep's Options, the choice for a network you mustn't port-scan, so nothing was \
+             sent to them. Set it to Smart or All hosts to have Full scan check them, or check \
+             them in Port Check.\n{PORTS_SKIPPED}\n"
+        ),
+        // No target: Run again can't port-scan it.
+        table: None,
+    }))
+}
+
 /// A made-up run on Wi-Fi for the scene tour, through the real verdicts:
 /// fictional names, documentation MACs.
 pub fn sample_for_shots() -> (String, String, Option<Table>) {
@@ -313,8 +350,7 @@ pub fn on_wifi(rows: &[Vec<String>]) -> bool {
 /// Results' few words for a Wi-Fi scan: "14 access points · 3 on channel
 /// 36", the channel being the connected one's.
 pub fn scan_summary(rows: &[Vec<String>]) -> String {
-    let n = rows.len();
-    let mut s = format!("{n} access point{}", if n == 1 { "" } else { "s" });
+    let mut s = crate::widgets::plural(rows.len(), "access point", "access points");
     let mine = rows.iter().find(|r| r.get(6).is_some_and(|c| c == "yes"));
     if let Some(m) = mine.filter(|m| m.get(3).is_some_and(|c| !c.is_empty())) {
         let co = rows
@@ -471,5 +507,25 @@ mod tests {
             summary(&[row("HTTPS inspection", "unknown"), row("Clock", "unknown")]),
             "couldn't check"
         );
+    }
+
+    #[test]
+    fn full_scan_leaves_the_gateways_ports_alone_with_mgmt_ports_off() {
+        assert!(gateway_ports(None, false).is_none());
+        assert!(gateway_ports(None, true).is_none());
+        assert!(matches!(
+            gateway_ports(Some("192.0.2.1"), false),
+            Some(GatewayPorts::Check(g)) if g == "192.0.2.1"
+        ));
+        let Some(GatewayPorts::Skipped(e)) = gateway_ports(Some("192.0.2.1"), true) else {
+            panic!("Off: skipped, not checked");
+        };
+        // Listed in Results as a Port Check run that says why.
+        assert_eq!(e.tool, "Port Check");
+        assert!(log::TOOLS.iter().any(|(t, _)| *t == e.tool), "read back");
+        assert!(e.text.contains("192.0.2.1"), "{}", e.text);
+        assert_eq!(crate::results_ui::summarise(&e), PORTS_SKIPPED);
+        // No target, so Run again (a real port check) isn't offered on it.
+        assert!(e.target().is_none());
     }
 }

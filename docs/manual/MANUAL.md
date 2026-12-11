@@ -175,7 +175,7 @@ A site keeps one visit together: its **notes**, its **saved maps** and the **not
 
 All the testing tabs work the same way:
 
-1. **The run bar:** the main field first (Host, Range, Domain…), **▶ Start** right after it, and what decides the run (Ping's ICMP or TCP, Port Check's ports, Lookup's type and resolver).
+1. **The run bar:** the main field first (Host, Ranges, Domain…), **▶ Start** right after it, and what decides the run (Ping's ICMP or TCP, Port Check's ports, DNS Lookup's type and resolver).
 2. **Options** under it: the rest of the settings, folded. Their values show as small chips (*Normal*, *timeout 750 ms*, *names*), so you can see how the next run will go; click **Options** (the word or its arrow) to change them. The tab remembers it open or folded while the app runs.
 3. **The status row** under it: what the run found on the left (counts, loss, time taken), **Copy** and **Save…** on the right. **Copy** puts the result on the clipboard for a ticket or email; **Save…** writes it to a text file.
 4. **The results** below. Before the first run, a short explanation says what to do.
@@ -266,7 +266,7 @@ A managed switch announces itself on every port every 30 to 60 seconds: its name
 |---|---|
 | Host info | Records this machine's name, LAN, MAC, gateway, **DHCP** server, its **Lease** (when it was obtained or last renewed, and when it expires, in this computer's local time), **DNS** servers, DNS **Suffix** and WAN, and the is-alive version. DHCP says *none (static address)* for an address set by hand and *unknown* where the system doesn't say (on Linux it's read from NetworkManager, else systemd-networkd's lease); the lease times say *unknown* where the system doesn't keep them, as with systemd-networkd, whose lease file has only the lease's length. These are recorded, not judged: a DHCP server other than the gateway is normal where a domain controller hands out addresses, and one look can't tell whether a second, rogue DHCP server is answering too |
 | Ping | 4 pings to the gateway (or to `1.1.1.1` if there's no gateway) |
-| Port Check | The gateway's common ports (the **Common** preset) |
+| Port Check | The gateway's common ports (the **Common** preset). Not when **Mgmt ports** in Subnet Sweep's **Options** is **Off**: nothing is sent to them, and Results lists a Port Check run that says *Skipped: Mgmt ports is Off* |
 | Traceroute | The route to `1.1.1.1`, to show the way out to the internet |
 | DNS Lookup | `cloudflare.com` through this computer's own DNS settings |
 | Subnet Sweep | Every address on this computer's subnet, then the management ports of likely gear (**Mgmt ports** in Subnet Sweep's **Options**: **Smart** unless you change it), then the web page of each device with a web port open, for what it calls itself (over HTTPS, the certificate that page's own handshake shows is read too; where no page was read over HTTPS but 443, 8443 or 4433 is open, one handshake reads it and closes, nothing sent after it) |
@@ -605,7 +605,7 @@ Past a router there's no ARP, so on a remote subnet only devices that answer pin
 | **Smart** (default) | The gateway, network gear, NAS, printers and cameras (their admin pages, a telnet left open), and devices from makers it doesn't know (open ports are what tell their role). It skips what's clearly someone's phone or laptop: a private MAC, or a laptop or phone network card's maker such as Intel, Realtek, Apple or Samsung. That includes a gear maker's virtual MAC, so off the gateway one is named only by **All hosts** (or by matching a SonicWall export on the Map). Fewer probes for intrusion detection to notice |
 | **All hosts** | Every live device, phones and laptops too |
 
-Every device the sweep found stays in the list and on the Map whether its ports were checked or not; one Smart skipped says *not checked* in **Open ports**, not that nothing is open (while the ports are being tried it says *checking…*). A sweep stopped part way says so in its report and in the Inventory (`complete: false`), and hosts whose ports it hadn't finished say *not checked*. Full scan uses the same choice: set **Off** where you mustn't port-scan.
+Every device the sweep found stays in the list and on the Map whether its ports were checked or not; one Smart skipped says *not checked* in **Open ports**, not that nothing is open (while the ports are being tried it says *checking…*). A sweep stopped part way says so in its report and in the Inventory (`complete: false`), and hosts whose ports it hadn't finished say *not checked*. Full scan uses the same choice, for its sweep and for the gateway's ports: set **Off** where you mustn't port-scan, and Full scan checks no ports at all (Results lists its Port Check as *Skipped: Mgmt ports is Off*). The choice lasts until is-alive closes; it starts on **Smart**.
 
 ### Importing an Advanced IP Scanner scan
 
@@ -676,7 +676,7 @@ Readings belong to the open site. Opening another site clears them (the same add
 
 ### Example: what's on the office network?
 
-1. Open **Subnet Sweep**. **Range** already says this computer's subnet, say `192.168.1.0/24`.
+1. Open **Subnet Sweep**. **Ranges** already says this computer's subnet, say `192.168.1.0/24`.
 2. Leave **Mgmt ports** (under **Options**) on **Smart** if you're allowed to port-scan this network, or set **Off** if not, then press **Enter**.
 3. After a few seconds:
 
@@ -1878,7 +1878,7 @@ is-alive was built for sites with regulated data (healthcare, finance): it sends
 - **Nothing it writes can run:** a save keeps the type it offers (a name typed as `notes.bat` saves as `notes.bat.txt`), and CSV cells that start with `=`, `+`, `-` or `@` are escaped so Excel shows a hostile hostname as text instead of running it as a formula.
 - **Input is checked:** every field limits how much it takes (255 characters for most fields, 2,048 for a link, 1,000,000 characters in Notes, 20,000 characters in Known problems) and what kind of value it accepts, so a stray paste can't swell a field or start a run with nonsense.
 
-⚠️ **Scanning is visible.** Port Check, Subnet Sweep (with its **Mgmt ports**, **Smart** by default) and Full scan send probes that intrusion detection and endpoint protection may flag. Agree it with the site first; where it's sanctioned, the security team can exclude the tool or your computer.
+⚠️ **Scanning is visible.** Port Check, Subnet Sweep (with its **Mgmt ports**, **Smart** by default) and Full scan send probes that intrusion detection and endpoint protection may flag. Where you mustn't port-scan, set **Mgmt ports** to **Off**: the sweep and Full scan then check no ports. Agree it with the site first; where it's sanctioned, the security team can exclude the tool or your computer.
 
 ---
 
