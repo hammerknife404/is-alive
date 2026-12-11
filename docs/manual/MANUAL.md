@@ -154,7 +154,7 @@ The first time it opens, is-alive takes 1120 × 720, or the whole screen on a sm
 - **Help** below it opens the Help menu. First what's built into the app, so it works with no network: **This tab** (the manual's chapter about the tab you're on; **F1** does the same), the whole **Manual**, **Troubleshooting**, and **Keyboard and mouse**. Then, online in your browser: the **Wiki**, the **Follow-along guide**, **Release notes**, **Report a problem** (a new GitHub issue with the version and system filled in; nothing is sent until you submit it there) and **Source on GitHub**.
 - **The manual** opens in a window of its own: the chapters down the left, **Find** above them to list only the chapters that mention a word. Keep it beside is-alive or on another screen while you work; close it like any window.
   - **The app keeps the keyboard.** The manual opens beside it without taking focus, and the two work independently: click either to use it. **F1** with the manual open turns it to the tab's chapter and flashes it in the taskbar rather than pulling it in front of your work.
-  - **Back in is-alive** (top right, beside the chapter's title) puts it in a window over the app instead, closed with **×**; **Pop out** there moves it back out. It opens the same way next time.
+  - **Back in is-alive** (top right, beside the chapter's title) puts it in a window over the app instead, closed with **×** or Esc; **Pop out** there moves it back out. It opens the same way next time.
   - **Links** in it work: one to another chapter or heading (*see [Sites](#sites)*) opens it there, and a web link opens in your browser.
 
 ### Sites
@@ -181,7 +181,7 @@ All the testing tabs work the same way:
 4. **The results** below. Before the first run, a short explanation says what to do.
 5. **The inspector** on the right, where a tab has things to pick (a device in [Subnet Sweep](#7-subnet-sweep), a card on the [Map](#selecting-cards)): the picked item's details and what you can do with it. On a small window it floats over the results instead of squeezing them, and **Esc** closes it.
 
-**Enter** in the main field starts a run, and **Esc** stops it (so does **■ Stop**, which replaces Start while a run is going). One press of Esc does one thing: if you were typing in a box, it only leaves the box; if a menu is open, it only closes the menu; if a window is open over the app (the Claude Handoff, the Site report, the manual, a certificate), it only closes the window (the top one, if there are two); if the inspector floats over the results, it only closes the inspector. Only an Esc with none of those stops the run. A target that won't read (a typo in the range or host) says what's wrong and leaves the last run's results as they were, and a run's report and its row in Results name what it ran on, even if you've typed the next target in the box since. A small spinner turns while it works. It holds still while the window is behind another one, so a ping left running for hours doesn't keep redrawing the window. Copies and saves confirm themselves with a short message at the bottom of the window.
+**Enter** in the main field starts a run, and **Esc** stops it (so does **■ Stop**, which replaces Start while a run is going). One press of Esc does one thing: if you were typing in a box, it only leaves the box; if a menu is open, it only closes the menu; if a window is open over the app (the Claude Handoff, the Site report, the manual, a certificate), it only closes the window (the top one, if there are two); if the inspector floats over the results, it only closes the inspector. Only an Esc with none of those stops the run. A target that won't read (a typo in the range or host) says what's wrong and leaves the last run's results as they were, and a run's report and its row in Results name what it ran on, even if you've typed the next target in the box since. A small spinner turns while it works. It holds still while the window is behind another one, so a ping left running for hours doesn't keep redrawing the window. Copies and saves confirm themselves with a short message at the bottom of the window; one that says something went wrong stays about seven seconds, says why, and holds while the pointer is on it.
 
 Every text box has a right-click menu with **Cut**, **Copy**, **Paste** and **Select all** (see [Copying and pasting](#copying-and-pasting)).
 
@@ -227,10 +227,12 @@ Anything you can read in the app you can copy: select it with the mouse and pres
 - **Domain** is how this computer is joined: the Active Directory domain (`corp.example.com`), **Entra · tenant** for a computer joined only to Entra ID, **none** for a workgroup computer. Hover it for the details, click it for the [Domain join](#15-domain-join) tab.
 - **WAN** is the public address the internet sees for this network. It's looked up when the app opens (one DNS query to OpenDNS), on **Refresh**, and by a **Full scan**. If you turned that off in Settings it says *not looked up*.
 - **Refresh** reads the LAN, gateway and domain again and looks up the WAN address, for when you've plugged into a different network.
-- **What's running** on the right (*Ping, Sweep running*), so a run on another tab isn't forgotten.
+- **What's running** on the right (*Ping, Subnet Sweep running*), so a run on another tab isn't forgotten. Click it to go to that tool (with several running, pick one from its list).
 - **The version** at the far right (**v** and a number) is the one you're running: worth including when you report a problem.
 
-On a window under 1100 points wide the words *LAN*, *Gateway*, *Port*, *Domain* and *WAN* drop off (*Port Gi1/0/12* reads *Gi1/0/12*, *Port: listening 42 s* reads *listening 42 s*; **Which port?** stays) (hover an item for what it is) and what's running is a count (*2 running*, its names on hover), so everything still fits at the smallest size.
+What can be clicked (the port, the domain, **Refresh**, what's running and **Update**) is in the link colour, underlined under the pointer; **Tab** reaches each one.
+
+On a window under 1100 points wide the words *LAN*, *Gateway*, *Port*, *Domain* and *WAN* drop off in front of an address or a name (*Port Gi1/0/12* reads *Gi1/0/12*, *Port: listening 42 s* reads *listening 42 s*; **Which port?** stays), and what isn't one is said short: *LAN ?*, *Gateway ?*, *Domain ?* (not checked yet, or unknown), *no domain* (a workgroup computer), *WAN ?*. Hover an item for what it is. What's running is a count (*2 running*, its names on hover), so everything still fits at the smallest size.
 
 ### Which port am I on?
 
@@ -1647,7 +1649,7 @@ Copy, Save and Export always follow the filter, so filter to one customer's host
 
 ## 17. Settings and themes
 
-Click **Settings** at the foot of the nav to open it. Changes apply at once and are remembered. In a small window, scroll it for the rest. What the app does comes first (**Files**, **Network**, **Notes**, **Map**), then how it looks (**Theme**, **Emoji**, **Animate**).
+Click **Settings** at the foot of the nav to open it (its row stays lit while it's open; **×**, Esc or a click outside closes it). Changes apply at once and are remembered. In a small window, scroll it for the rest. What the app does comes first (**Files**, **Network**, **Notes**, **Map**), then how it looks (**Theme**, **Emoji**, **Animate**).
 
 ### Files
 
