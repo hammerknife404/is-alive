@@ -3294,13 +3294,14 @@ mod tests {
     fn a_test_from_the_menu_scrolls_the_panel_to_its_result() {
         let ctx = egui::Context::default();
         let mut v = testable();
-        // A long card: its Results far below the top of the panel.
-        v.map.nodes[4].flags = (0..60).map(|k| format!("flag {k}")).collect();
+        // A long card: its Quick checks (under its buttons) far below the
+        // top of the panel, past a long run of tags.
+        v.map.nodes[4].chips = (0..1500).map(|k| format!("tag {k}")).collect();
         let shown = menu_pick(&ctx, &mut v, 4, "Port Check");
         assert_eq!(v.selection(), [4]);
         let texts = words(&shown.detail);
         assert!(has(&texts, "Port Check"), "result not in view: {texts:?}");
-        assert!(!has(&texts, "⚠ flag 0"), "the panel didn't scroll");
+        assert!(!has(&texts, "tag 0"), "the panel didn't scroll: {texts:?}");
     }
 
     #[test]

@@ -361,24 +361,23 @@ impl MapView {
         let now = self.mode();
         ui.add_enabled_ui(!empty, |ui| {
             if compact {
-                egui::ComboBox::from_id_salt("map_layout")
-                    .width(84.0)
-                    .selected_text(now.name())
-                    .show_ui(ui, |ui| {
-                        for m in Mode::ALL {
-                            if ui
-                                .selectable_label(now == m, m.name())
-                                .on_hover_text(m.tip())
-                                .clicked()
-                                && now != m
-                            {
+                widgets::named_menu(ui, now.name(), |ui| {
+                    for m in Mode::ALL {
+                        if ui
+                            .selectable_label(now == m, m.name())
+                            .on_hover_text(m.tip())
+                            .clicked()
+                        {
+                            if now != m {
                                 picked = Some(m);
                             }
+                            ui.close();
                         }
-                    })
-                    .response
-                    .on_hover_text("How the map is laid out")
-                    .on_disabled_hover_text(NOTHING_YET);
+                    }
+                })
+                .response
+                .on_hover_text("How the map is laid out")
+                .on_disabled_hover_text(NOTHING_YET);
             } else {
                 for m in Mode::ALL {
                     if ui
@@ -1067,7 +1066,7 @@ mod tests {
         assert!(!v.side && !v.legend);
         // On a laptop the layouts are one drop-down (it shows the one in
         // use), so the toolbar has room beside a card's inspector.
-        for label in ["Cluster", "Layers", "Legend", "More ▾"] {
+        for label in ["Cluster ▾", "Layers", "Legend", "More ▾"] {
             at(&shown, label);
         }
         assert!(
@@ -1075,7 +1074,7 @@ mod tests {
             "the findings chip"
         );
         // The toolbar sits on the canvas's top edge: nothing is above the map.
-        assert!(at(&shown, "Cluster").y < 60.0);
+        assert!(at(&shown, "Cluster ▾").y < 60.0);
         let menu = click(&ctx, &mut v, &src, at(&shown, "More ▾"));
         for label in [
             "Open…",
