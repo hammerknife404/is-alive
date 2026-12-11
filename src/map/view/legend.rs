@@ -164,11 +164,12 @@ impl MapView {
             (((rect.height() * MAX_SHARE - TITLE - 2.0 * PAD) / ROW).floor() as usize).max(3);
         let max_h = fit_rows as f32 * ROW;
         let total = entries.len() + 4;
-        // As many rows to a column as fit in `max_w`; more when the columns
-        // would be too wide, and then the rows scroll.
+        // Wide first: the fewest rows to a column that fit in `max_w`, so
+        // the legend covers a low strip of the map rather than a tall
+        // block. More than fit on the canvas, and the rows scroll.
         let arrange = |max_w: f32| {
             let inner_w = max_w - 2.0 * PAD;
-            let mut rows = fit_rows;
+            let mut rows = 3;
             loop {
                 let slots = legend::slots(entries, rows);
                 let cols = slots.iter().map(|s| s.col + 1).max().unwrap_or(1);

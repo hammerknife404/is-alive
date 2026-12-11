@@ -1204,7 +1204,7 @@ impl MapView {
             ui.close();
         }
         if ui
-            .button("Center")
+            .button("Centre")
             .on_hover_text("Move the middle of the map to the middle of the view, at this zoom")
             .clicked()
         {

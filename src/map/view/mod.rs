@@ -2665,7 +2665,7 @@ mod tests {
         assert_eq!(rows, [1]);
     }
 
-    /// Beside Layers on a narrow window, the zoom row gives up Center and
+    /// Beside Layers on a narrow window, the zoom row gives up Centre and
     /// the % rather than reach over Layers.
     #[test]
     fn the_zoom_row_fits_the_room_beside_layers() {
@@ -2693,12 +2693,12 @@ mod tests {
         let has = |t: &[(String, f32)], s: &str| t.iter().any(|(x, _)| x == s);
         let wide = shown(400.0);
         assert!(
-            has(&wide, "Center") && has(&wide, "Fit") && has(&wide, "+"),
+            has(&wide, "Centre") && has(&wide, "Fit") && has(&wide, "+"),
             "{wide:?}"
         );
         let narrow = shown(150.0);
         assert!(
-            !has(&narrow, "Center") && has(&narrow, "Fit") && has(&narrow, "+"),
+            !has(&narrow, "Centre") && has(&narrow, "Fit") && has(&narrow, "+"),
             "{narrow:?}"
         );
         // Nothing of the row left of the room it has.
@@ -3266,7 +3266,7 @@ mod tests {
             "Move group",
             "Copy group name",
             "Fit",
-            "Center",
+            "Centre",
             "Links",
             "Legend",
             "Export",

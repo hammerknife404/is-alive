@@ -68,21 +68,21 @@ impl MapView {
                 .on_hover_text(tip)
                 .clicked()
         };
-        // All of them take 236 points. Beside Layers on a narrow window the
-        // canvas left can be less: Center and the % go first (the keys and
-        // the wheel still do both), then − and +, so the row never reaches
-        // over Layers.
-        let room = place.width() - 20.0;
+        // Beside a panel on a narrow window the canvas left can be short:
+        // Centre and the % go first (the keys and the wheel still do both),
+        // so Save keeps its place beside the row, then − and +, so the row
+        // never reaches over Layers (`tabs::zoom_row`).
+        let row = tabs::zoom_row(place.width());
         let fit = button(ui, 40.0, "Fit", "Show the whole map (F)");
-        let all = room >= 236.0;
+        let all = row.all;
         let center = all
             && button(
                 ui,
                 66.0,
-                "Center",
+                "Centre",
                 "Move the middle of the map to the middle of the view, at this zoom",
             );
-        let plus_minus = room >= 108.0;
+        let plus_minus = row.plus_minus;
         let zoom_in = plus_minus && button(ui, 28.0, "+", "Zoom in (+)");
         let pct = format!("{:.0}%", self.zoom * 100.0);
         let reset = all && button(ui, 54.0, &pct, "Back to 100% (0)");
