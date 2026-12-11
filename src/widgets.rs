@@ -268,6 +268,90 @@ pub fn esc_for_text_or_menu(ctx: &egui::Context) -> bool {
             .unwrap_or(false)
 }
 
+/// The windows `window` drew last frame, and the frame each was drawn in.
+fn open_windows(ctx: &egui::Context) -> Vec<egui::Id> {
+    let n = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<Vec<(egui::Id, u64)>>(esc_id("windows")))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, at)| at + 1 >= n)
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// Call once, at the start of every frame, before anything is drawn: an
+/// Esc with one of `window`'s windows open (and no text box, menu or
+/// dialog to take it first) is the top window's. It's taken out of the
+/// frame, so nothing drawn under the window (a floating inspector, the
+/// Map's selection, a run) acts on it as well.
+pub fn windows_take_esc(ctx: &egui::Context) {
+    let open = open_windows(ctx);
+    let pressed = ctx.input(|i| i.key_pressed(egui::Key::Escape) && i.modifiers.is_none());
+    if open.is_empty()
+        || !pressed
+        || esc_for_text_or_menu(ctx)
+        || egui::Popup::is_any_open(ctx)
+        || ctx.memory(|m| m.top_modal_layer().is_some())
+    {
+        return;
+    }
+    let top = ctx.memory(|m| {
+        m.layer_ids()
+            .filter(|l| l.order == egui::Order::Middle && open.contains(&l.id))
+            .last()
+            .map(|l| l.id)
+    });
+    let Some(top) = top.or_else(|| open.last().copied()) else {
+        return;
+    };
+    ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let n = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(esc_id("window esc"), (top, n)));
+}
+
+/// A window over the app (the Claude Handoff, the Site report, the manual,
+/// a certificate), all alike: a compact title bar, centred over the app
+/// when it opens, and closed by its × or by Esc (`windows_take_esc`).
+/// While it's open, Esc is the window's, not a run's behind it. `shape`
+/// sets the rest (width, resizing); what `add` returns, while it's open.
+pub fn window<R>(
+    ctx: &egui::Context,
+    id: &str,
+    title: impl Into<egui::WidgetText>,
+    open: &mut bool,
+    shape: impl FnOnce(egui::Window<'_>) -> egui::Window<'_>,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> Option<R> {
+    let id = egui::Id::new(("window", id));
+    let n = ctx.cumulative_pass_nr();
+    if !*open {
+        return None;
+    }
+    if ctx.data(|d| d.get_temp::<(egui::Id, u64)>(esc_id("window esc"))) == Some((id, n)) {
+        *open = false;
+        return None;
+    }
+    ctx.data_mut(|d| {
+        let list = d.get_temp_mut_or_default::<Vec<(egui::Id, u64)>>(esc_id("windows"));
+        list.retain(|(w, at)| *w != id && at + 1 >= n);
+        list.push((id, n));
+    });
+    floating_open(ctx);
+    let mut shown = true;
+    let mut out = None;
+    compact_title(ctx, || {
+        let w = egui::Window::new(title)
+            .id(id)
+            .open(&mut shown)
+            .collapsible(false)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.content_rect().center());
+        out = shape(w).show(ctx, add).and_then(|r| r.inner);
+    });
+    *open = shown;
+    out
+}
+
 /// Esc was pressed now and nothing before a run wants it.
 pub fn esc_stops_run(ctx: &egui::Context) -> bool {
     let n = ctx.cumulative_pass_nr();

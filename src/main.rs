@@ -74,60 +74,70 @@ enum Tab {
     Results,
 }
 
-/// (tab, label, hover text).
+/// (tab, label, hover text). The label is the tool's full name, as the
+/// manual, the wiki and Results name it; the hover follows "Name: ", so it
+/// starts in lower case and doesn't repeat the name.
 const TABS: &[(Tab, &str, &str)] = &[
     (
         Tab::Ping,
         "Ping",
-        "ICMP or TCP ping with a live latency graph",
+        "ICMP or TCP ping with a live latency graph; the path MTU to a host (MTU) and Wake-on-LAN (Wake)",
     ),
-    (Tab::Ports, "Ports", "Find open TCP ports on a host"),
-    (Tab::Trace, "Traceroute", "Show each router hop to a host"),
+    (
+        Tab::Ports,
+        "Port Check",
+        "open TCP ports on a host, UDP VPN endpoints (IKE, OpenVPN, WireGuard) and HTTPS certificates",
+    ),
+    (
+        Tab::Trace,
+        "Traceroute",
+        "each router hop to a host, with its latency",
+    ),
     (
         Tab::Sweep,
-        "Sweep",
-        "Find live hosts on a subnet, with name, MAC and vendor",
+        "Subnet Sweep",
+        "live hosts on a subnet, with name, MAC and vendor",
     ),
     (
         Tab::Dns,
-        "Lookup",
-        "Look up DNS records; Compare all spots split DNS and stale caches",
+        "DNS Lookup",
+        "DNS records from any resolver (Compare all spots split DNS and stale caches), and WHOIS registration",
     ),
     (
         Tab::Advanced,
-        "Domains",
-        "Mail and domain health: MX, SPF, DMARC, DKIM, blacklists and more",
+        "Domain Health",
+        "a domain's mail and DNS setup: MX, SPF, DMARC, DKIM, SMTP, blacklists and more",
     ),
     (
         Tab::Export,
-        "Configs",
-        "Convert UniFi, SonicWall and Meraki configs to JSON for the skills; open /mapnetwork and saved maps",
+        "Config Export",
+        "convert UniFi, SonicWall and Meraki configs to JSON for the skills; open /mapnetwork and saved maps",
     ),
     (
         Tab::Map,
         "Map",
-        "Network map from the sweep, configs or a /mapnetwork map. Drag to pan, scroll to zoom",
+        "network map from the sweep, configs or a /mapnetwork map. Drag to pan, scroll to zoom.",
     ),
-    (Tab::Notes, "Notes", "Site notes in Markdown, autosaved"),
+    (Tab::Notes, "Notes", "site notes in Markdown, autosaved"),
     (
         Tab::Speed,
-        "Speed",
-        "Speed, latency, bufferbloat and VoIP quality",
+        "Speed Test",
+        "throughput, latency, bufferbloat and VoIP quality",
     ),
     (
         Tab::Calc,
         "Subnet Calc",
-        "Subnet calculator: masks, host ranges, splitting a block, range to CIDR",
+        "masks, host ranges, splitting a block, range to CIDR",
     ),
     (
         Tab::Join,
         "Domain join",
-        "How this computer is joined: Active Directory, Entra ID, hybrid or a workgroup, and to which domain",
+        "how this computer is joined: Active Directory, Entra ID, hybrid or a workgroup, and to which domain",
     ),
     (
         Tab::Results,
         "Results",
-        "Every finished run. Filter, copy or export",
+        "every finished run, to filter, compare, copy or export",
     ),
 ];
 
@@ -259,6 +269,8 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         startup::running(ui.ctx(), &mut self.look);
         theme::set_moves(ui.ctx(), self.look.moves());
+        // Before anything reads Esc: a window over the app takes it first.
+        widgets::windows_take_esc(ui.ctx());
         // Notes with autosave off, or a saved map, with changes not saved:
         // ask before they're lost.
         if ui.input(|i| i.viewport().close_requested())

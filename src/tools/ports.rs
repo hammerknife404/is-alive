@@ -421,15 +421,14 @@ impl PortTool {
         let (level, _) = info.verdict(now);
         let rows = info.details(now);
         let mut open = true;
-        egui::Window::new(format!("Certificate · {}:{port}", info.name))
-            .id(egui::Id::new("ports_cert"))
-            .open(&mut open)
-            .collapsible(false)
-            .default_width(480.0)
-            // Over the middle of the window, clear of the row clicked.
-            .pivot(egui::Align2::CENTER_CENTER)
-            .default_pos(ctx.content_rect().center())
-            .show(ctx, |ui| {
+        // Over the middle of the window, clear of the row clicked.
+        widgets::window(
+            ctx,
+            "ports_cert",
+            format!("Certificate · {}:{port}", info.name),
+            &mut open,
+            |w| w.default_width(480.0),
+            |ui| {
                 egui::Grid::new("ports_cert_grid")
                     .num_columns(2)
                     .spacing([10.0, 4.0])
@@ -451,7 +450,8 @@ impl PortTool {
                     widgets::copy(ui.ctx(), cert_text(info, port, now));
                     widgets::toast("Certificate details copied", true);
                 }
-            });
+            },
+        );
         if !open {
             self.cert_view = None;
         }

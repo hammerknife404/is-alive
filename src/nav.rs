@@ -132,32 +132,32 @@ pub struct Group {
 pub const GROUPS: &[Group] = &[
     Group {
         name: "Connectivity",
-        tip: "Is it up, and is the line good: Ping, Ports, Traceroute and Speed",
+        tip: "is it up, and is the line good",
         tabs: &[Tab::Ping, Tab::Ports, Tab::Trace, Tab::Speed],
     },
     Group {
         name: "Discover",
-        tip: "What's on the network: Sweep the LAN, read firewall and controller Configs",
+        tip: "what's on the network: the devices on the LAN, and firewall and controller configs",
         tabs: &[Tab::Sweep, Tab::Export],
     },
     Group {
         name: "DNS & mail",
-        tip: "DNS Lookup and WHOIS; mail and domain health",
+        tip: "DNS records and WHOIS, and a domain's mail health",
         tabs: &[Tab::Dns, Tab::Advanced],
     },
     Group {
         name: "Map",
-        tip: "Network map from the sweep, configs or a /mapnetwork map. Drag to pan, scroll to zoom",
+        tip: "network map from the sweep, configs or a /mapnetwork map. Drag to pan, scroll to zoom.",
         tabs: &[Tab::Map],
     },
     Group {
         name: "Notes & results",
-        tip: "The visit's notes, and every finished run",
+        tip: "the visit's notes, and every finished run",
         tabs: &[Tab::Notes, Tab::Results],
     },
     Group {
         name: "Utilities",
-        tip: "Subnet calculator, and how this computer is joined to a domain",
+        tip: "subnet calculator, and how this computer is joined to a domain",
         tabs: &[Tab::Calc, Tab::Join],
     },
 ];
@@ -238,70 +238,90 @@ impl App {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 let call = self.map_call(ui);
                 let mut dots = Vec::new();
-                // The tools scroll, with no bar, when the window is too short
-                // for them all (620 × 400 at the least): Settings, Help and
-                // the fold button below stay put.
+                // VISIT and TOOLS scroll together, with no bar, when the
+                // window is too short for them all (620 × 400 at the least):
+                // Settings, Help and the fold button below stay put, and a
+                // strip of its own under the rows says there are more.
                 let row = row_height(labels) + 2.0;
-                self.visit_actions(ui, labels);
-                if labels {
-                    heading(ui, "TOOLS");
-                } else {
-                    separator(ui);
-                }
                 let foot = 3.0 * row + 11.0;
-                let room = (ui.available_height() - foot).max(row);
-                let tools = egui::ScrollArea::vertical()
+                let id = egui::Id::new("nav rows");
+                let content = ui.data(|d| d.get_temp::<f32>(id.with("content")));
+                let avail = ui.available_height() - foot;
+                let strip = if content.is_some_and(|c| c > avail + 1.0) {
+                    MORE_H
+                } else {
+                    0.0
+                };
+                let room = (avail - strip).max(row);
+                // The lit row is brought into view when the tab changes
+                // (Ctrl+digit, a jump from another tool) or the nav first draws.
+                let moved = ui.data(|d| d.get_temp::<Tab>(id.with("lit"))) != Some(self.tab);
+                ui.data_mut(|d| d.insert_temp(id.with("lit"), self.tab));
+                let rows = egui::ScrollArea::vertical()
+                    .id_salt(id)
                     .max_height(room)
                     .auto_shrink([false, true])
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                     .show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                for (i, g) in GROUPS.iter().enumerate() {
-                    if starts_group(i) {
-                        separator(ui);
-                    }
-                    let lead = g.tabs[0];
-                    let has_map = g.tabs.contains(&Tab::Map);
-                    let (glow, ring) = match call {
-                        Call::Glow { glow, .. } if has_map => (glow, true),
-                        Call::Ring if has_map => (0.0, true),
-                        _ => (0.0, false),
-                    };
-                    let row = Row {
-                        icon: icon(lead),
-                        label: g.name,
-                        tint: Some(tint(lead, theme::current())),
-                        on: g.tabs.contains(&self.tab),
-                        running: g.tabs.iter().any(|t| self.tab_running(*t)),
-                        glow,
-                        ring,
-                        dim: false,
-                        tool: true,
-                    };
-                    let keys: Vec<String> = g
-                        .tabs
-                        .iter()
-                        .filter_map(|t| {
-                            let n = TABS.iter().position(|x| x.0 == *t)?;
-                            let name = TABS[n].1;
-                            Some(match tab_key(n) {
-                                Some(d) => format!("{name}  Ctrl+{d}"),
-                                None => name.to_string(),
-                            })
-                        })
-                        .collect();
-                    let r = nav_row(ui, &row, labels)
-                        .on_hover_text(format!("{}: {}\n\n{}", g.name, g.tip, keys.join("\n")));
-                    if r.clicked() {
-                        self.tab = self.group_last[i];
-                    }
-                    if row.running {
-                        dots.push((r.rect, labels));
-                    }
-                }
-                running_dots(ui, &dots);
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        self.visit_actions(ui, labels);
+                        if labels {
+                            heading(ui, "TOOLS");
+                        } else {
+                            separator(ui);
+                        }
+                        for (i, g) in GROUPS.iter().enumerate() {
+                            if starts_group(i) {
+                                separator(ui);
+                            }
+                            let lead = g.tabs[0];
+                            let has_map = g.tabs.contains(&Tab::Map);
+                            let (glow, ring) = match call {
+                                Call::Glow { glow, .. } if has_map => (glow, true),
+                                Call::Ring if has_map => (0.0, true),
+                                _ => (0.0, false),
+                            };
+                            let row = Row {
+                                icon: icon(lead),
+                                label: g.name,
+                                tint: Some(tint(lead, theme::current())),
+                                on: g.tabs.contains(&self.tab),
+                                running: g.tabs.iter().any(|t| self.tab_running(*t)),
+                                glow,
+                                ring,
+                                dim: false,
+                                tool: true,
+                            };
+                            let keys: Vec<String> = g
+                                .tabs
+                                .iter()
+                                .map(|t| match key_of(*t) {
+                                    Some(k) => format!("{}  {k}", name_of(*t)),
+                                    None => name_of(*t).to_string(),
+                                })
+                                .collect();
+                            let r = nav_row(ui, &row, labels).on_hover_text(format!(
+                                "{}: {}\n\n{}",
+                                g.name,
+                                g.tip,
+                                keys.join("\n")
+                            ));
+                            if r.clicked() {
+                                self.tab = self.group_last[i];
+                            }
+                            if row.on && moved {
+                                r.scroll_to_me(None);
+                            }
+                            if row.running {
+                                dots.push((r.rect, labels));
+                            }
+                        }
+                        running_dots(ui, &dots);
                     });
-                more_below(ui, &tools);
+                ui.data_mut(|d| d.insert_temp(id.with("content"), rows.content_size.y));
+                if strip > 0.0 {
+                    more_below(ui, &rows);
+                }
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
                     let fold = Row {
@@ -326,11 +346,15 @@ impl App {
                         self.look.nav = toggled(window, self.look.nav);
                         theme::save(&self.look);
                     }
+                    // Lit while its menu is open, as a tool's row is while
+                    // it's on screen (the row's id is the next one given).
+                    let popup_open =
+                        |ui: &egui::Ui| egui::Popup::is_id_open(ui.ctx(), ui.next_auto_id().with("popup"));
                     let help = Row {
                         icon: Icon::Help,
                         label: "Help",
                         tint: None,
-                        on: false,
+                        on: popup_open(ui),
                         running: false,
                         glow: 0.0,
                         ring: false,
@@ -346,7 +370,7 @@ impl App {
                         icon: Icon::Settings,
                         label: "Settings",
                         tint: None,
-                        on: false,
+                        on: popup_open(ui),
                         running: false,
                         glow: 0.0,
                         ring: false,
@@ -361,8 +385,8 @@ impl App {
             });
     }
 
-    /// The visit's three actions at the top of the nav: Full scan, Site
-    /// Bundle and Report.
+    /// The visit's three actions at the top of the nav: Full scan, Claude
+    /// Handoff and Site report.
     fn visit_actions(&mut self, ui: &mut egui::Ui, labels: bool) {
         if labels {
             heading(ui, "VISIT");
@@ -380,7 +404,7 @@ impl App {
             tool: false,
         };
         let tip = if busy {
-            "Wait for running tools to finish (or stop them) to run a full scan."
+            "Wait for running tools to finish (or stop them) to run a Full scan"
         } else {
             crate::FULL_SCAN_TIP
         };
@@ -409,7 +433,7 @@ impl App {
         }
         let report = Row {
             icon: Icon::Report,
-            label: "Report",
+            label: "Site report",
             tint: None,
             on: self.report.open,
             running: false,
@@ -420,8 +444,8 @@ impl App {
         };
         if nav_row(ui, &report, labels)
             .on_hover_text(
-                "Report: one web page documenting the visit: the map, findings, every \
-                 device and the notes. Opens in any browser; prints to PDF",
+                "Site report: one web page documenting the visit (the map, findings, every \
+                 device and the notes). Opens in any browser; prints to PDF.",
             )
             .clicked()
         {
@@ -434,7 +458,7 @@ impl App {
         if self.shots_help {
             egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(help));
         }
-        let name = TABS.iter().find(|t| t.0 == self.tab).map_or("", |t| t.1);
+        let name = name_of(self.tab);
         let tab = self.tab;
         let picked = egui::Popup::menu(help)
             .align(egui::RectAlign::RIGHT_END)
@@ -471,32 +495,42 @@ impl App {
     }
 }
 
-/// With no scroll bar, a short window would hide the last tools without a
-/// sign: a fade and a chevron at the bottom of the list say there's more.
-fn more_below<R>(ui: &egui::Ui, out: &egui::scroll_area::ScrollAreaOutput<R>) {
-    let view = out.inner_rect;
-    let hidden = out.content_size.y - view.height() - out.state.offset.y;
+/// The strip under the nav's rows on a window too short for them all.
+const MORE_H: f32 = 14.0;
+
+/// With no scroll bar, a short window would hide the last rows without a
+/// sign: a chevron in a strip of its own under them says there's more
+/// (scroll the rows for it). Nothing in the strip once the end is in view.
+fn more_below<R>(ui: &mut egui::Ui, out: &egui::scroll_area::ScrollAreaOutput<R>) {
+    let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), MORE_H), Sense::hover());
+    let hidden = out.content_size.y - out.inner_rect.height() - out.state.offset.y;
     if hidden <= 1.0 {
         return;
     }
     let p = ui.painter();
-    let bg = ui.visuals().panel_fill;
-    let h = 24.0;
-    for k in 0..8 {
-        let t = k as f32 / 8.0;
-        let band = Rect::from_min_max(
-            egui::pos2(view.left(), view.bottom() - h * (1.0 - t)),
-            egui::pos2(view.right(), view.bottom() - h * (1.0 - t) + h / 8.0 + 0.5),
-        );
-        p.rect_filled(band, 0.0, bg.gamma_multiply(0.15 + 0.85 * t));
-    }
+    p.hline(
+        strip.x_range().shrink(6.0),
+        strip.top() + 0.5,
+        egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+    );
     p.text(
-        egui::pos2(view.center().x, view.bottom() - 2.0),
-        Align2::CENTER_BOTTOM,
+        strip.center(),
+        Align2::CENTER_CENTER,
         "▾",
         FontId::proportional(theme::BODY),
         ui.visuals().weak_text_color(),
     );
+}
+
+/// A tool's name, as the nav, the title bar, the manual and Results give it.
+pub(crate) fn name_of(tab: Tab) -> &'static str {
+    TABS.iter().find(|t| t.0 == tab).map_or("", |t| t.1)
+}
+
+/// A tool's Ctrl shortcut ("Ctrl+1"), if it has one.
+pub(crate) fn key_of(tab: Tab) -> Option<String> {
+    let n = TABS.iter().position(|t| t.0 == tab)?;
+    tab_key(n).map(|d| format!("Ctrl+{d}"))
 }
 
 /// One row: the icon, and its name when the nav is open.
