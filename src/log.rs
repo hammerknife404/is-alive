@@ -229,6 +229,48 @@ pub fn site_file() -> Option<PathBuf> {
 /// didn't port-check): Compare doesn't count it as a change.
 pub const NOT_CHECKED: &str = "not checked";
 
+/// A table column's name as a person reads it, for Results' table and
+/// Compare: "rtt_ms" is "RTT (ms)", "open_ports" "Open ports", "ip" "IP".
+/// The files keep the names as they are (CSV headers, JSON).
+pub fn column_title(col: &str) -> String {
+    let (base, unit) = [("_ms", "ms"), ("_pct", "%"), ("_dbm", "dBm")]
+        .into_iter()
+        .find_map(|(end, unit)| col.strip_suffix(end).map(|b| (b, Some(unit))))
+        .unwrap_or((col, None));
+    let words: Vec<String> = base
+        .split('_')
+        .filter(|w| !w.is_empty())
+        .enumerate()
+        .map(|(i, w)| {
+            let upper = [
+                "ip", "mac", "ttl", "rtt", "tls", "dns", "ssid", "bssid", "mos", "mb", "os", "url",
+                "id",
+            ];
+            if let Some(n) = w.strip_prefix("rtt").filter(|n| n.parse::<u8>().is_ok()) {
+                format!("RTT {n}")
+            } else if upper.contains(&w) {
+                w.to_uppercase()
+            } else if w == "mbps" {
+                "Mbps".into()
+            } else if w == "avg" {
+                "average".into()
+            } else if i == 0 {
+                let mut c = w.chars();
+                c.next()
+                    .map(|f| f.to_uppercase().chain(c).collect())
+                    .unwrap_or_default()
+            } else {
+                w.to_string()
+            }
+        })
+        .collect();
+    let mut s = words.join(" ");
+    if let Some(u) = unit {
+        s += &format!(" ({u})");
+    }
+    s
+}
+
 /// Hours Scratch's runs are kept for, from when each started.
 pub const SCRATCH_HOURS: i64 = 24;
 
@@ -639,6 +681,20 @@ fn longest_run(s: &str, c: char) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn columns_read_as_words_with_their_units() {
+        assert_eq!(column_title("rtt_ms"), "RTT (ms)");
+        assert_eq!(column_title("rtt2_ms"), "RTT 2 (ms)");
+        assert_eq!(column_title("open_ports"), "Open ports");
+        assert_eq!(column_title("ip"), "IP");
+        assert_eq!(column_title("tls_issued_to"), "TLS issued to");
+        assert_eq!(column_title("latency_avg_ms"), "Latency average (ms)");
+        assert_eq!(column_title("loss_pct"), "Loss (%)");
+        assert_eq!(column_title("signal_dbm"), "Signal (dBm)");
+        assert_eq!(column_title("mbps"), "Mbps");
+        assert_eq!(column_title("bssid"), "BSSID");
+    }
 
     /// Results caches indices into the log against its stamp. Clearing it,
     /// taking a run out, or loading another site's log of the same size

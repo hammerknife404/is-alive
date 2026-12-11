@@ -939,7 +939,8 @@ impl App {
             Tab::Trace => self.trace.ui(ui),
             Tab::Speed => self.speed.ui(ui),
             Tab::Sweep => {
-                let ask = self.sweep.ui(ui, &self.info);
+                let on_map = self.map_ips(ui.ctx());
+                let ask = self.sweep.ui(ui, &self.info, &on_map);
                 self.inspector_ask(ui.ctx(), ask);
             }
             Tab::Dns => self.dns.ui(ui),

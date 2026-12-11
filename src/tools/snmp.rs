@@ -33,7 +33,7 @@ firmware (or software) version, serial, a printer's toner, the switch port it's 
 SNMP section (public unless you change it). Only this device is asked, only when you press it.";
 
 const COMMUNITY_TIP: &str = "The SNMP community (read-only). Kept in memory for this session \
-only: never saved, logged, reported or put in a Site Bundle.";
+only: never saved, logged, reported or put in a Claude Handoff.";
 
 struct State {
     community: String,
@@ -119,8 +119,22 @@ pub fn summary(rows: &[Vec<String>]) -> Option<String> {
     (!s.is_empty()).then_some(s)
 }
 
+/// `ip`'s SNMP section's fold, shared by both inspectors.
+fn fold_id(ip: IpAddr) -> egui::Id {
+    egui::Id::new(("snmp_fold", ip))
+}
+
+/// Unfold `ip`'s section: a read asked for shows where it was asked.
+fn unfold(ctx: &egui::Context, ip: IpAddr) {
+    let mut f =
+        egui::collapsing_header::CollapsingState::load_with_default_open(ctx, fold_id(ip), true);
+    f.set_open(true);
+    f.store(ctx);
+}
+
 fn start_in(s: &mut State, ctx: &egui::Context, ip: IpAddr) {
     s.open.insert(ip);
+    unfold(ctx, ip);
     if s.running.is_some() || s.community.is_empty() {
         return;
     }
@@ -217,14 +231,47 @@ pub fn running_since() -> Option<(String, String)> {
 }
 
 /// `ip`'s SNMP section in an inspector, once its button has been pressed
-/// this session: the community, Read again, and what came back.
+/// this session: the community, Read again, and what came back. It folds
+/// away under its heading (what it read beside it), and unfolds when a
+/// read starts.
 pub fn section(ui: &mut Ui, ip: IpAddr) {
     with(|s| {
         let running_here = s.running.as_ref().is_some_and(|(on, ..)| *on == ip);
         if !s.open.contains(&ip) && !running_here && !s.readings.contains_key(&ip) {
             return;
         }
-        insp::section(ui, "SNMP");
+        let id = fold_id(ip);
+        if egui::collapsing_header::CollapsingState::load(ui.ctx(), id).is_none() {
+            unfold(ui.ctx(), ip);
+        }
+        let said = if running_here {
+            Some("reading…".to_string())
+        } else {
+            s.readings.get(&ip).and_then(|o| summary(&table(o).rows))
+        };
+        ui.add_space(4.0);
+        widgets::fold(
+            ui,
+            id,
+            false,
+            |ui, open| {
+                let weak = ui.visuals().weak_text_color();
+                let r = ui.label(egui::RichText::new("SNMP").small().color(weak));
+                if !open && let Some(said) = &said {
+                    ui.add(
+                        egui::Label::new(egui::RichText::new(said).small().color(weak)).truncate(),
+                    );
+                }
+                r
+            },
+            |ui| body(ui, s, ip, running_here),
+        );
+    });
+}
+
+/// The section's community, Read and what came back.
+fn body(ui: &mut Ui, s: &mut State, ip: IpAddr, running_here: bool) {
+    {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
             ui.label("Community");
@@ -237,7 +284,7 @@ pub fn section(ui: &mut Ui, ip: IpAddr) {
             .on_hover_text(COMMUNITY_TIP);
             if running_here {
                 if ui
-                    .add(egui::Button::new("Stop").min_size(vec2(56.0, theme::TARGET_H)))
+                    .add(egui::Button::new("■ Stop").min_size(vec2(56.0, theme::TARGET_H)))
                     .on_hover_text("Stop this read")
                     .clicked()
                     && let Some((.., job)) = &s.running
@@ -309,7 +356,7 @@ pub fn section(ui: &mut Ui, ip: IpAddr) {
                 ),
             );
         }
-    });
+    }
 }
 
 /// The scene tour: a fictional printer's reading on `ip`, as if read.

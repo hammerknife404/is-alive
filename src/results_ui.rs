@@ -6,6 +6,9 @@
 
 use crate::{App, Tab, input, inspector, log, theme, widgets};
 use eframe::egui::{self, RichText, Sense, Ui, vec2};
+use std::collections::HashSet;
+use std::net::Ipv4Addr;
+use std::sync::Arc;
 
 /// Which run is open: a finished one by tool and start time (indices move
 /// as old runs drop off), or a running one by tool.
@@ -217,6 +220,50 @@ enum Row {
 }
 
 impl App {
+    /// What the Map is built from, as it would draw now.
+    pub(crate) fn map_sources(&self) -> crate::map::view::Sources<'_> {
+        crate::map::view::Sources {
+            sweep: &self.sweep,
+            export: &self.export,
+            info: &self.info,
+            busy: false,
+            note: self.look.map_note,
+            legend: self.look.map_legend,
+            redact: self.notes.overrides(),
+            animate: self.look.moves(),
+            trace_hop: self.trace.first_public_hop(),
+        }
+    }
+
+    /// The addresses the live map has a card for, so On map (Sweep,
+    /// Results) is offered only where it lands. Worked out again only when
+    /// what feeds the map changes, and at most once a second while a sweep
+    /// is filling it.
+    pub(crate) fn map_ips(&self, ctx: &egui::Context) -> Arc<HashSet<Ipv4Addr>> {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        self.sweep.generation().hash(&mut h);
+        self.export.generation().hash(&mut h);
+        self.map.report_key().hash(&mut h);
+        (self.info.gateway, self.info.lan).hash(&mut h);
+        let key = h.finish();
+        let id = egui::Id::new("on_map_ips");
+        let now = ctx.input(|i| i.time);
+        let cached: Option<(u64, f64, Arc<HashSet<Ipv4Addr>>)> = ctx.data(|d| d.get_temp(id));
+        if let Some((k, at, ips)) = cached {
+            if k == key {
+                return ips;
+            }
+            if self.sweep.is_running() && now - at < 1.0 {
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(1.0 - (now - at)));
+                return ips;
+            }
+        }
+        let ips = Arc::new(self.map.live_ips(&self.map_sources()));
+        ctx.data_mut(|d| d.insert_temp(id, (key, now, ips.clone())));
+        ips
+    }
+
     pub(crate) fn results_ui(&mut self, ui: &mut Ui) {
         match self.results_edit.take() {
             Some(Edit::Clear) => {
@@ -268,15 +315,6 @@ impl App {
             self.result_pick = running.first().map(|r| RunKey::Running(r.0));
         }
         let open = self.open_run(&shown, &running);
-        if self.log.entries.is_empty() && running.is_empty() {
-            widgets::empty_state(
-                ui,
-                "No results yet",
-                "Finished runs from every tab are listed here with start and end times, to read again, copy, save or export.",
-                &[],
-            );
-            return;
-        }
         let width = ui.ctx().content_rect().width();
         let mut clicked = None;
         egui::Panel::left("results_list")
@@ -306,6 +344,26 @@ impl App {
             .show(ui, |ui| match open {
                 Some(Row::Done(i)) => self.run_detail(ui, Some(i), None),
                 Some(Row::Running(j)) => self.run_detail(ui, None, Some(&running[j])),
+                // Nothing run yet: the list (and Keep with site) is
+                // there, and the first step is a Full scan.
+                None if self.log.entries.is_empty() => {
+                    let busy = self.any_running();
+                    let tip = if busy {
+                        "Wait for running tools to finish (or stop them) to run a full scan"
+                    } else {
+                        crate::FULL_SCAN_TIP
+                    };
+                    if widgets::empty_state(
+                        ui,
+                        "No results yet",
+                        "Finished runs from every tab are listed here with start and end times, to read again, copy, save or export. A Full scan fills it with a first look at this network.",
+                        &[("Full scan", tip, !busy)],
+                    )
+                    .is_some()
+                    {
+                        self.full_scan(ui.ctx());
+                    }
+                }
                 None => widgets::empty_hint(ui, "No runs match the filter."),
             });
     }
@@ -413,7 +471,9 @@ impl App {
                         clicked = Some(Row::Done(i));
                     }
                 }
-                if shown.is_empty() && running.is_empty() {
+                if self.log.entries.is_empty() && running.is_empty() {
+                    ui.weak("No runs yet.");
+                } else if shown.is_empty() && running.is_empty() {
                     ui.weak("No runs match the filter.");
                 }
             });
@@ -532,7 +592,7 @@ impl App {
                 (
                     e.tool,
                     e.target().unwrap_or("").to_string(),
-                    format!("{} to {}{took}", e.started, day_and_time(&e.ended).1),
+                    format!("{} to {}{took}", e.started, end_time(&e.started, &e.ended)),
                     e.text.clone(),
                 )
             }
@@ -550,15 +610,16 @@ impl App {
         } else {
             target.as_str()
         };
-        let kind = if target.is_empty() { "Run" } else { tool };
-        inspector::header(ui, kind, title, None, None);
+        inspector::header(ui, tool, title, None, None);
         ui.weak(&meta);
         ui.add_space(6.0);
         let tab = tab_of(tool);
-        let can_again = done.is_some()
-            && tab.is_some_and(|t| !self.tab_running(t))
-            && (tool == "Speed Test" || !target.is_empty());
-        let ip: Option<std::net::Ipv4Addr> = target.parse().ok();
+        let again = match (done, tab) {
+            (Some(i), Some(t)) => Some(self.again(&self.log.entries[i], t, &target)),
+            _ => None,
+        };
+        let ip: Option<Ipv4Addr> = target.parse().ok();
+        let mapped = ip.map(|ip| self.map_ips(ui.ctx()).contains(&ip));
         // The run it's compared with: same tool, another run, still listed.
         let other = done.and_then(|i| {
             let key = self.result_compare.as_deref()?;
@@ -594,78 +655,148 @@ impl App {
             }
             _ => None,
         };
-        let full = || match &diff {
-            Some((.., text)) => text.clone(),
-            None => format!("=== {tool} ===\n{}\n", text.trim_end()),
-        };
-        let acts = [
-            inspector::Act {
-                label: "Run again",
-                tip: "Run it again on the same target, with its tab's settings as they are now \
-                      (a ping sends 4); the new run opens here",
-                enabled: can_again,
-            },
-            inspector::Act {
-                label: "On map",
-                tip: "Select its target on the Map",
-                enabled: ip.is_some(),
-            },
-            inspector::Act {
-                label: "Copy",
-                tip: if diff.is_some() {
-                    "Copy the comparison as text"
-                } else {
-                    "Copy this run as text"
-                },
-                enabled: true,
-            },
-            inspector::Act {
-                label: "Save…",
-                tip: "Save this run to a text file",
-                enabled: true,
-            },
-        ];
-        ui.horizontal(|ui| {
-            match inspector::actions(ui, &acts) {
-                Some(0) => {
-                    if let Some(t) = tab {
-                        self.run_again(ui.ctx(), t, &target);
-                        self.result_pick = Some(RunKey::Running(tool));
-                    }
+        let has_table = done.is_some_and(|i| {
+            self.log.entries[i]
+                .table
+                .as_ref()
+                .is_some_and(|t| !t.rows.is_empty())
+        });
+        let table_view = self.result_view == RunView::Table && has_table && diff.is_none();
+        let others = done.map_or(0, |i| {
+            let e = &self.log.entries[i];
+            self.log
+                .entries
+                .iter()
+                .filter(|o| o.tool == e.tool && o.started != e.started)
+                .count()
+        });
+
+        // What can be done with it, in one row that wraps: Run again, On
+        // map and Compare ▾ where they apply; then Copy, Save… and Export ▾
+        // on the right, and Remove apart from them.
+        let gap = 6.0;
+        let pad = 2.0 * ui.spacing().button_padding.x;
+        let width = |t: &str| button_width(ui, t) + pad;
+        let mut right_w = width("Copy") + width("Save…") + 2.0 * gap;
+        if done.is_some() {
+            right_w +=
+                width(&widgets::menu_label("Export")) + width("Remove: sure?") + 2.0 * gap + 12.0;
+        }
+        let mut act = None;
+        ui.scope(|ui| {
+            ui.spacing_mut().item_spacing = vec2(gap, gap);
+            ui.spacing_mut().interact_size.y = widgets::TARGET_H;
+            ui.horizontal_wrapped(|ui| {
+                if let Some((ok, why)) = &again
+                    && ui
+                        .add_enabled(*ok, egui::Button::new("Run again"))
+                        .on_hover_text(why.as_str())
+                        .on_disabled_hover_text(why.as_str())
+                        .clicked()
+                {
+                    act = Some(0);
                 }
-                Some(1) => {
-                    if let Some(ip) = ip {
-                        self.map.find(ip);
-                        self.tab = Tab::Map;
-                    }
-                }
-                Some(2) => {
-                    widgets::copy(ui.ctx(), full());
-                    widgets::toast("Run copied", true);
-                }
-                Some(3) => widgets::save_text(
-                    format!("is-alive-{}.txt", tool.to_lowercase().replace(' ', "-")),
-                    full(),
-                ),
-                _ => {}
-            }
-            if let Some(i) = done {
-                let e = &self.log.entries[i];
-                widgets::export_menu(ui, "result", || vec![e]);
-                self.compare_menu(ui, i);
-                let remove = ui
-                    .scope(|ui| {
-                        ui.spacing_mut().interact_size.y = widgets::TARGET_H;
-                        widgets::confirm_button(
-                            ui,
-                            "result_remove",
-                            true,
-                            "Remove",
-                            "Take this run out of Results (and the site's saved runs)",
+                if let Some(on) = mapped
+                    && ui
+                        .add_enabled(on, egui::Button::new("On map"))
+                        .on_hover_text("Select its target on the Map")
+                        .on_disabled_hover_text(
+                            "Not on the map: the live map has no card at this address",
                         )
+                        .clicked()
+                {
+                    act = Some(1);
+                }
+                if let Some(i) = done
+                    && others > 0
+                {
+                    self.compare_menu(ui, i);
+                }
+                // The right-hand group at the row's end when it fits, else
+                // on a row of its own.
+                let room = ui.available_size_before_wrap().x;
+                if room >= right_w {
+                    ui.add_space(room - right_w);
+                }
+                if ui
+                    .button("Copy")
+                    .on_hover_text(if diff.is_some() {
+                        "Copy the comparison as text"
+                    } else if table_view {
+                        "Copy the table, tab-separated (pastes into a spreadsheet)"
+                    } else {
+                        "Copy this run as text"
                     })
-                    .inner;
-                if remove {
+                    .clicked()
+                {
+                    act = Some(2);
+                }
+                if ui
+                    .button("Save…")
+                    .on_hover_text("Save this run to a text file")
+                    .clicked()
+                {
+                    act = Some(3);
+                }
+                if let Some(i) = done {
+                    let e = &self.log.entries[i];
+                    widgets::export_menu(ui, "result", || vec![e]);
+                    ui.separator();
+                    let remove = widgets::confirm_button(
+                        ui,
+                        "result_remove",
+                        true,
+                        "Remove",
+                        "Take this run out of Results (and the site's saved runs)",
+                    );
+                    if remove {
+                        act = Some(4);
+                    }
+                }
+            });
+        });
+        let full = || match (&diff, done) {
+            (Some((.., text)), _) => text.clone(),
+            // The table as it shows: tab-separated rows, for a spreadsheet.
+            (None, Some(i)) if table_view => self.log.entries[i]
+                .table
+                .as_ref()
+                .map(table_text)
+                .unwrap_or_default(),
+            _ => format!("=== {tool} ===\n{}\n", text.trim_end()),
+        };
+        match act {
+            Some(0) => {
+                if let Some(t) = tab {
+                    self.run_again(ui.ctx(), t, &target);
+                    self.result_pick = Some(RunKey::Running(tool));
+                }
+            }
+            Some(1) => {
+                if let Some(ip) = ip {
+                    self.map.find(ip);
+                    self.tab = Tab::Map;
+                }
+            }
+            Some(2) => {
+                widgets::copy(ui.ctx(), full());
+                widgets::toast(
+                    if diff.is_some() {
+                        "Comparison copied"
+                    } else if table_view {
+                        "Table copied"
+                    } else {
+                        "Run copied"
+                    },
+                    true,
+                );
+            }
+            Some(3) => widgets::save_text(
+                format!("is-alive-{}.txt", tool.to_lowercase().replace(' ', "-")),
+                full(),
+            ),
+            Some(4) => {
+                if let Some(i) = done {
                     let e = &self.log.entries[i];
                     self.results_edit = Some(Edit::Remove {
                         tool: e.tool,
@@ -674,27 +805,44 @@ impl App {
                     ui.ctx().request_repaint();
                 }
             }
-        });
-        let has_table = done.is_some_and(|i| {
-            self.log.entries[i]
-                .table
-                .as_ref()
-                .is_some_and(|t| !t.rows.is_empty())
-        });
-        if has_table || other.is_some() {
+            _ => {}
+        }
+
+        // Output | Table | Compare, and Wrap for the output.
+        let wrap_id = egui::Id::new("results_wrap");
+        let mut wrap = ui.data(|d| d.get_temp::<bool>(wrap_id)).unwrap_or(true);
+        let output_view = diff.is_none() && !table_view;
+        if has_table || other.is_some() || output_view {
             ui.horizontal(|ui| {
                 let views = [
                     (RunView::Output, "Output", true),
                     (RunView::Table, "Table", has_table),
                     (RunView::Compare, "Compare", other.is_some()),
                 ];
-                widgets::segmented(ui, |ui| {
-                    for (v, label, on) in views {
-                        if on && ui.selectable_label(self.result_view == v, label).clicked() {
-                            self.result_view = v;
+                if views.iter().filter(|v| v.2).count() > 1 {
+                    widgets::segmented(ui, |ui| {
+                        for (v, label, on) in views {
+                            if on && ui.selectable_label(self.result_view == v, label).clicked() {
+                                self.result_view = v;
+                            }
                         }
-                    }
-                });
+                    });
+                }
+                if output_view
+                    && ui
+                        .add(
+                            egui::Button::selectable(wrap, "Wrap")
+                                .min_size(vec2(0.0, widgets::TARGET_H)),
+                        )
+                        .on_hover_text(
+                            "Wrap long lines to the width. Off: each line stays whole, for \
+                             output in columns, and the view scrolls sideways",
+                        )
+                        .clicked()
+                {
+                    wrap = !wrap;
+                    ui.data_mut(|d| d.insert_temp(wrap_id, wrap));
+                }
             });
         }
         if tool == "Network checks"
@@ -715,26 +863,53 @@ impl App {
             }
             return;
         }
-        match (self.result_view, done) {
-            (RunView::Table, Some(i)) if has_table => {
+        match done {
+            Some(i) if table_view => {
                 if let Some(t) = &self.log.entries[i].table {
-                    table_view(ui, t);
+                    table_view_ui(ui, t);
                 }
             }
             _ => {
-                egui::ScrollArea::both()
+                let scroll = if wrap {
+                    egui::ScrollArea::vertical()
+                } else {
+                    egui::ScrollArea::both()
+                };
+                scroll
                     .auto_shrink(false)
                     .stick_to_bottom(running.is_some())
                     .show(ui, |ui| {
-                        let out = ui.add(
-                            egui::Label::new(RichText::new(text.trim_end()).monospace())
-                                .selectable(true)
-                                .extend(),
-                        );
+                        let label = egui::Label::new(RichText::new(text.trim_end()).monospace())
+                            .selectable(true);
+                        let out = ui.add(if wrap { label.wrap() } else { label.extend() });
                         crate::clip::block_menu(&out, text.trim_end());
                     });
             }
         }
+    }
+
+    /// Whether Run again can repeat `e` (on `target`, in `tab`), and its
+    /// hover: why not, when the quick run from here would be another test
+    /// (a TCP ping, a Wake, other ports) or the tab is busy.
+    fn again(&self, e: &log::Entry, tab: Tab, target: &str) -> (bool, String) {
+        if target.is_empty() && e.tool != "Speed Test" {
+            return (false, "It has no target to run again on".into());
+        }
+        if self.tab_running(tab) {
+            return (
+                false,
+                format!("{} is running now: wait for it to finish", e.tool),
+            );
+        }
+        if let Some(why) = not_repeatable(e) {
+            return (false, why);
+        }
+        (
+            true,
+            "Run it again on the same target, with its tab's settings as they are now (a \
+             ping sends 4); the new run opens here"
+                .into(),
+        )
     }
 
     /// Under a Network checks run that looked at Wi-Fi: Scan Wi-Fi, an
@@ -998,7 +1173,9 @@ fn run_row(
     };
     let g = p.layout_job(second);
     p.galley(egui::pos2(x, rect.top() + 25.0), g, v.weak_text_color());
-    resp.on_hover_text(line)
+    // Whole, however much the row cut.
+    let head = format!("{tool} {target}");
+    resp.on_hover_text(format!("{}\n{line}", head.trim_end()))
 }
 
 /// A table row as one line: its cells, tab-separated (pastes into a
@@ -1007,50 +1184,179 @@ fn row_line(cells: &[String]) -> String {
     cells.join("\t")
 }
 
-/// A run's table: its columns and rows, the rows drawn as they scroll in.
-fn table_view(ui: &mut Ui, t: &log::Table) {
-    let cols = t.columns.len().max(1);
-    let row_h = 22.0;
+/// A run's table as tab-separated text, a heading row first: Copy in the
+/// Table view (it pastes into a spreadsheet's columns).
+fn table_text(t: &log::Table) -> String {
+    let head: Vec<String> = t.columns.iter().map(|c| log::column_title(c)).collect();
+    std::iter::once(row_line(&head))
+        .chain(t.rows.iter().map(|r| row_line(r)))
+        .map(|l| l + "\n")
+        .collect()
+}
+
+/// A run's table, as Subnet Sweep's reads: readable headings that stay
+/// put, rows a click target high and striped, each column as wide as what
+/// it holds; the rows drawn as they scroll in.
+fn table_view_ui(ui: &mut Ui, t: &log::Table) {
+    let row_h = widgets::TARGET_H;
+    let head: Vec<String> = t.columns.iter().map(|c| log::column_title(c)).collect();
+    let body = egui::TextStyle::Body.resolve(ui.style());
+    let mono = egui::TextStyle::Monospace.resolve(ui.style());
+    // Measured once per table, from its first rows.
+    let key = egui::Id::new(("result_table_widths", t.columns, t.rows.len()));
+    let widths: Vec<f32> = match ui.data(|d| d.get_temp::<Vec<f32>>(key)) {
+        Some(w) => w,
+        None => {
+            let p = ui.painter();
+            let w = |s: &str, f: &egui::FontId| {
+                p.layout_no_wrap(s.to_string(), f.clone(), egui::Color32::WHITE)
+                    .size()
+                    .x
+            };
+            let widths: Vec<f32> = (0..t.columns.len())
+                .map(|k| {
+                    t.rows
+                        .iter()
+                        .take(100)
+                        .filter_map(|r| r.get(k))
+                        .map(|c| w(c, &mono))
+                        .fold(w(&head[k], &body), f32::max)
+                        .clamp(40.0, 320.0)
+                        + 16.0
+                })
+                .collect();
+            ui.data_mut(|d| d.insert_temp(key, widths.clone()));
+            widths
+        }
+    };
     egui::ScrollArea::horizontal()
         .id_salt("result_table_h")
         .show(ui, |ui| {
-            let w = (ui.available_width() / cols as f32).max(90.0);
-            let grid = |ui: &mut Ui, cells: &[String], strong: bool| {
-                ui.horizontal(|ui| {
-                    for c in cells {
-                        let text = if strong {
-                            RichText::new(c).strong()
-                        } else {
-                            RichText::new(c).monospace()
-                        };
-                        let r = ui.add_sized(
-                            vec2(w, row_h),
-                            egui::Label::new(text).truncate().selectable(true),
-                        );
-                        // A cut-short cell copies whole; its row as one line.
-                        r.context_menu(|ui| {
-                            crate::clip::value_items(ui, c);
-                            if ui.button("Copy row").clicked() {
-                                widgets::copy(ui.ctx(), row_line(cells));
-                                widgets::toast("Copied to the clipboard", true);
-                                ui.close();
-                            }
-                        });
+            let total = widths.iter().sum::<f32>().max(ui.available_width());
+            let v = ui.visuals().clone();
+            let cells = |ui: &mut Ui, rect: egui::Rect, cells: &[String], strong: bool| {
+                let mut x = rect.left() + 4.0;
+                for (k, c) in cells.iter().enumerate() {
+                    let w = widths.get(k).copied().unwrap_or(80.0);
+                    let at =
+                        egui::Rect::from_min_size(egui::pos2(x, rect.top()), vec2(w - 8.0, row_h));
+                    x += w;
+                    let text = if strong {
+                        RichText::new(c).strong()
+                    } else {
+                        RichText::new(c).monospace()
+                    };
+                    let r = ui
+                        .scope_builder(
+                            egui::UiBuilder::new()
+                                .max_rect(at)
+                                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                            |ui| ui.add(egui::Label::new(text).truncate().selectable(!strong)),
+                        )
+                        .inner;
+                    if strong {
+                        continue;
                     }
-                });
+                    // A cut-short cell copies whole; its row as one line.
+                    r.context_menu(|ui| {
+                        crate::clip::value_items(ui, c);
+                        if ui.button("Copy row").clicked() {
+                            widgets::copy(ui.ctx(), row_line(cells));
+                            widgets::toast("Row copied", true);
+                            ui.close();
+                        }
+                    });
+                }
             };
-            let head: Vec<String> = t.columns.iter().map(|c| c.to_string()).collect();
-            grid(ui, &head, true);
-            ui.separator();
+            let (top, _) = ui.allocate_exact_size(vec2(total, row_h), Sense::hover());
+            cells(ui, top, &head, true);
+            ui.painter().hline(
+                top.x_range(),
+                top.bottom(),
+                egui::Stroke::new(1.0, v.widgets.noninteractive.bg_stroke.color),
+            );
             egui::ScrollArea::vertical()
                 .id_salt("result_table_v")
                 .auto_shrink(false)
                 .show_rows(ui, row_h, t.rows.len(), |ui, range| {
-                    for r in &t.rows[range] {
-                        grid(ui, r, false);
+                    for i in range {
+                        let (rect, _) = ui.allocate_exact_size(vec2(total, row_h), Sense::hover());
+                        if i % 2 == 1 {
+                            ui.painter().rect_filled(
+                                rect,
+                                crate::theme::R_CONTROL,
+                                v.faint_bg_color,
+                            );
+                        }
+                        cells(ui, rect, &t.rows[i], false);
                     }
                 });
         });
+}
+
+/// When a run ended, beside its start: the time to the second, with the
+/// date too when it ended on another day.
+fn end_time<'a>(started: &str, ended: &'a str) -> &'a str {
+    match (started.get(..10), ended.get(11..19)) {
+        (Some(d), Some(t)) if ended.starts_with(d) => t,
+        _ => ended,
+    }
+}
+
+/// How wide `text` is on a button.
+fn button_width(ui: &Ui, text: &str) -> f32 {
+    egui::WidgetText::from(text)
+        .into_galley(
+            ui,
+            Some(egui::TextWrapMode::Extend),
+            f32::INFINITY,
+            egui::TextStyle::Button,
+        )
+        .size()
+        .x
+}
+
+/// Why Run again, which sends 4 ICMP pings or checks the Common ports,
+/// can't repeat `e`: a TCP ping, a Wake, ports other than Common.
+fn not_repeatable(e: &log::Entry) -> Option<String> {
+    let t = e.table.as_ref();
+    let col = |name: &str| t.and_then(|t| t.columns.iter().position(|c| *c == name));
+    match e.tool {
+        "Ping" if e.text.contains("Wake-on-LAN sent to") => {
+            Some("This was a Wake: Run again would only ping it. Wake it from the Ping tab".into())
+        }
+        "Ping" => {
+            let (t, k) = (t?, col("mode")?);
+            let port = col("port");
+            let tcp = t
+                .rows
+                .iter()
+                .find(|r| r.get(k).is_some_and(|m| m == "TCP"))?;
+            let port = port
+                .and_then(|p| tcp.get(p))
+                .map_or(String::new(), |p| format!(" to port {p}"));
+            Some(format!(
+                "This was a TCP ping{port}: Run again sends ICMP. Run it from the Ping tab with TCP picked"
+            ))
+        }
+        "Port Check" => {
+            let (t, k) = (t?, col("port")?);
+            let common: std::collections::BTreeSet<String> =
+                crate::net::ports::parse_spec(crate::net::ports::PRESETS[0].1)
+                    .ok()?
+                    .into_iter()
+                    .map(|(p, proto)| crate::net::ports::label(p, proto))
+                    .collect();
+            let ran: std::collections::BTreeSet<String> =
+                t.rows.iter().filter_map(|r| r.get(k).cloned()).collect();
+            (ran != common).then(|| {
+                "It checked other ports than Common, and Run again checks Common. Run it from \
+                 the Port Check tab with its ports"
+                    .into()
+            })
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -1206,6 +1512,57 @@ mod tests {
         );
         assert_eq!(took("nonsense", "2026-11-10 14:07:15"), None);
         assert_eq!(took("2026-11-10 14:07:15", "2026-11-10 14:05:12"), None);
+    }
+
+    /// Run again sends 4 ICMP pings or checks Common: a run it can't
+    /// repeat says why instead.
+    #[test]
+    fn run_again_only_repeats_what_it_can() {
+        let ping = |mode: &str, port: &str| {
+            let cols = crate::tools::ping::COLUMNS;
+            let mut r = vec![""; cols.len()];
+            r[0] = "192.0.2.1";
+            r[1] = mode;
+            r[2] = port;
+            entry("Ping", cols, &[&r])
+        };
+        assert_eq!(not_repeatable(&ping("ICMP", "")), None);
+        let tcp = not_repeatable(&ping("TCP", "443")).expect("a TCP ping");
+        assert!(tcp.contains("TCP ping to port 443"), "{tcp}");
+        let mut wake = ping("ICMP", "");
+        wake.text = "Wake-on-LAN sent to 00:11:32:00:00:01.\n".into();
+        assert!(not_repeatable(&wake).is_some_and(|w| w.contains("Wake")));
+        let ports = |list: &str| {
+            let cols = crate::tools::ports::COLUMNS;
+            let rows: Vec<Vec<&str>> = crate::net::ports::parse_spec(list)
+                .unwrap()
+                .into_iter()
+                .map(|(p, proto)| {
+                    let mut r = vec![""; cols.len()];
+                    r[2] = Box::leak(crate::net::ports::label(p, proto).into_boxed_str());
+                    r
+                })
+                .collect();
+            let rows: Vec<&[&str]> = rows.iter().map(|r| r.as_slice()).collect();
+            entry("Port Check", cols, &rows)
+        };
+        assert_eq!(
+            not_repeatable(&ports(crate::net::ports::PRESETS[0].1)),
+            None
+        );
+        assert!(not_repeatable(&ports("22,80,443")).is_some());
+    }
+
+    #[test]
+    fn a_runs_end_shows_its_seconds() {
+        assert_eq!(
+            end_time("2026-11-10 14:05:12", "2026-11-10 14:07:15"),
+            "14:07:15"
+        );
+        assert_eq!(
+            end_time("2026-11-10 23:59:50", "2026-11-11 00:00:05"),
+            "2026-11-11 00:00:05"
+        );
     }
 
     #[test]

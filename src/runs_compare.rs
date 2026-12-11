@@ -173,9 +173,33 @@ fn says(spec: &Spec, fields: &[Vec<String>]) -> String {
 }
 
 /// A column's name as words: "open_ports" is "open ports".
+/// A field's name inside a sentence: Results' column title ("Open
+/// ports", "RTT (ms)"), its first word in lower case unless it's an
+/// acronym ("open ports", "RTT (ms)").
 fn label(col: &str) -> String {
-    col.trim_end_matches("_ms").replace('_', " ")
+    let t = log::column_title(col);
+    let first = t.split(' ').next().unwrap_or("");
+    if first.chars().skip(1).any(char::is_uppercase) {
+        return t;
+    }
+    let mut c = t.chars();
+    c.next()
+        .map(|f| f.to_lowercase().chain(c).collect())
+        .unwrap_or_default()
 }
+
+/// Fields that are measurements: a change in one is shown with how much
+/// it moved. Identifiers that happen to be numbers (a VLAN, a channel, a
+/// port, a firmware build) just show what they were and are.
+const MEASURED: [&str; 7] = [
+    "mbps",
+    "latency_avg_ms",
+    "jitter_ms",
+    "loss_pct",
+    "mos",
+    "largest",
+    "rtt_ms",
+];
 
 fn rows(spec: &Spec, a: &Table, b: &Table) -> Vec<Change> {
     let (was, now) = (by_key(spec, a), by_key(spec, b));
@@ -216,7 +240,7 @@ fn rows(spec: &Spec, a: &Table, b: &Table) -> Vec<Change> {
                 .iter()
                 .zip(o.iter().zip(n))
                 .filter(|(_, (o, n))| !same(o, n))
-                .map(|(f, (o, n))| format!("{} {}", label(f), moved(o, n)))
+                .map(|(f, (o, n))| format!("{} {}", label(f), moved(f, o, n)))
                 .collect::<Vec<_>>()
                 .join("; ")
         } else {
@@ -227,8 +251,9 @@ fn rows(spec: &Spec, a: &Table, b: &Table) -> Vec<Change> {
     out
 }
 
-/// "a → b", with the difference when both are numbers: "412 → 380 (−32)".
-fn moved(o: &str, n: &str) -> String {
+/// "a → b", with the difference when `field` is a measurement and both
+/// are numbers: "412 → 380 (−32)".
+fn moved(field: &str, o: &str, n: &str) -> String {
     let show = |s: &str| {
         if s.is_empty() {
             "—".to_string()
@@ -237,7 +262,9 @@ fn moved(o: &str, n: &str) -> String {
         }
     };
     match (o.parse::<f64>(), n.parse::<f64>()) {
-        (Ok(a), Ok(b)) => format!("{} → {} ({})", show(o), show(n), delta(b - a)),
+        (Ok(a), Ok(b)) if MEASURED.contains(&field) => {
+            format!("{} → {} ({})", show(o), show(n), delta(b - a))
+        }
         _ => format!("{} → {}", show(o), show(n)),
     }
 }
@@ -442,8 +469,27 @@ mod tests {
             compare(&a, &b).changes,
             vec![Change::Changed(
                 "Download".into(),
-                "mbps 412 → 380 (−32); latency avg 12.5 → 60.3 (+47.8)".into()
+                "mbps 412 → 380 (−32); latency average (ms) 12.5 → 60.3 (+47.8)".into()
             )]
+        );
+    }
+
+    /// A number that names something (a VLAN, a channel) changed to
+    /// another: what it was and is, no "+10".
+    #[test]
+    fn identifiers_that_are_numbers_show_no_difference() {
+        let cols = crate::tools::whichport::COLUMNS;
+        let row = |v: &'static str| {
+            let mut r = vec![""; cols.len()];
+            r[cols.iter().position(|c| *c == "field").unwrap()] = "vlan";
+            r[cols.iter().position(|c| *c == "value").unwrap()] = v;
+            r
+        };
+        let a = entry(crate::tools::whichport::TOOL, cols, &[&row("10")]);
+        let b = entry(crate::tools::whichport::TOOL, cols, &[&row("20")]);
+        assert_eq!(
+            compare(&a, &b).changes,
+            vec![Change::Changed("vlan".into(), "value 10 → 20".into())]
         );
     }
 
