@@ -1885,6 +1885,18 @@ impl SweepTool {
         self.runs
     }
 
+    /// Mgmt ports is Off: no port checks on this network, so Full scan
+    /// leaves the gateway's ports alone too.
+    pub fn ports_off(&self) -> bool {
+        self.ports == PortCheck::Off
+    }
+
+    /// What the Ranges box holds, once it's been filled (the tab shown or a
+    /// sweep run); None before then, while it holds only the default.
+    pub fn ranges(&self) -> Option<&str> {
+        Some(self.range.trim()).filter(|r| self.detected && !r.is_empty())
+    }
+
     fn start(&mut self, ctx: &egui::Context) {
         // An import still being picked or read would cancel this sweep and
         // lose its Results entry when it lands: Start drops it.

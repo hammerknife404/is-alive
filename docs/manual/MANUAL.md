@@ -175,7 +175,7 @@ A site keeps one visit together: its **notes**, its **saved maps** and the **not
 
 All the testing tabs work the same way:
 
-1. **The run bar:** the main field first (Host, Range, Domain…), **▶ Start** right after it, and what decides the run (Ping's ICMP or TCP, Port Check's ports, Lookup's type and resolver).
+1. **The run bar:** the main field first (Host, Ranges, Domain…), **▶ Start** right after it, and what decides the run (Ping's ICMP or TCP, Port Check's ports, DNS Lookup's type and resolver).
 2. **Options** under it: the rest of the settings, folded. Their values show as small chips (*Normal*, *timeout 750 ms*, *names*), so you can see how the next run will go; click **Options** (the word or its arrow) to change them. The tab remembers it open or folded while the app runs.
 3. **The status row** under it: what the run found on the left (counts, loss, time taken), **Copy** and **Save…** on the right. **Copy** puts the result on the clipboard for a ticket or email; **Save…** writes it to a text file.
 4. **The results** below. Before the first run, a short explanation says what to do.
@@ -266,7 +266,7 @@ A managed switch announces itself on every port every 30 to 60 seconds: its name
 |---|---|
 | Host info | Records this machine's name, LAN, MAC, gateway, **DHCP** server, its **Lease** (when it was obtained or last renewed, and when it expires, in this computer's local time), **DNS** servers, DNS **Suffix** and WAN, and the is-alive version. DHCP says *none (static address)* for an address set by hand and *unknown* where the system doesn't say (on Linux it's read from NetworkManager, else systemd-networkd's lease); the lease times say *unknown* where the system doesn't keep them, as with systemd-networkd, whose lease file has only the lease's length. These are recorded, not judged: a DHCP server other than the gateway is normal where a domain controller hands out addresses, and one look can't tell whether a second, rogue DHCP server is answering too |
 | Ping | 4 pings to the gateway (or to `1.1.1.1` if there's no gateway) |
-| Port Check | The gateway's common ports (the **Common** preset) |
+| Port Check | The gateway's common ports (the **Common** preset). Not when **Mgmt ports** in Subnet Sweep's **Options** is **Off**: nothing is sent to them, and Results lists a Port Check run that says *Skipped: Mgmt ports is Off* |
 | Traceroute | The route to `1.1.1.1`, to show the way out to the internet |
 | DNS Lookup | `cloudflare.com` through this computer's own DNS settings |
 | Subnet Sweep | Every address on this computer's subnet, then the management ports of likely gear (**Mgmt ports** in Subnet Sweep's **Options**: **Smart** unless you change it), then the web page of each device with a web port open, for what it calls itself (over HTTPS, the certificate that page's own handshake shows is read too; where no page was read over HTTPS but 443, 8443 or 4433 is open, one handshake reads it and closes, nothing sent after it) |
@@ -605,7 +605,7 @@ Past a router there's no ARP, so on a remote subnet only devices that answer pin
 | **Smart** (default) | The gateway, network gear, NAS, printers and cameras (their admin pages, a telnet left open), and devices from makers it doesn't know (open ports are what tell their role). It skips what's clearly someone's phone or laptop: a private MAC, or a laptop or phone network card's maker such as Intel, Realtek, Apple or Samsung. That includes a gear maker's virtual MAC, so off the gateway one is named only by **All hosts** (or by matching a SonicWall export on the Map). Fewer probes for intrusion detection to notice |
 | **All hosts** | Every live device, phones and laptops too |
 
-Every device the sweep found stays in the list and on the Map whether its ports were checked or not; one Smart skipped says *not checked* in **Open ports**, not that nothing is open (while the ports are being tried it says *checking…*). A sweep stopped part way says so in its report and in the Inventory (`complete: false`), and hosts whose ports it hadn't finished say *not checked*. Full scan uses the same choice: set **Off** where you mustn't port-scan.
+Every device the sweep found stays in the list and on the Map whether its ports were checked or not; one Smart skipped says *not checked* in **Open ports**, not that nothing is open (while the ports are being tried it says *checking…*). A sweep stopped part way says so in its report and in the Inventory (`complete: false`), and hosts whose ports it hadn't finished say *not checked*. Full scan uses the same choice, for its sweep and for the gateway's ports: set **Off** where you mustn't port-scan, and Full scan checks no ports at all (Results lists its Port Check as *Skipped: Mgmt ports is Off*). The choice lasts until is-alive closes; it starts on **Smart**.
 
 ### Importing an Advanced IP Scanner scan
 
@@ -651,7 +651,7 @@ Pressing it opens an **SNMP** section under the buttons and starts the read. The
 
 | Item | What it is |
 |---|---|
-| **Community** | The SNMP community the device answers to, `public` until you change it. It's shown as dots, kept in memory for this session only and gone when is-alive closes: never saved in settings, Results, the Site report or a Site Bundle. One community serves every device you read this session |
+| **Community** | The SNMP community the device answers to, `public` until you change it. It's shown as dots, kept in memory for this session only and gone when is-alive closes: never saved in settings, Results, the Site report or a Claude Handoff zip. One community serves every device you read this session |
 | **Read** / **Read again** | Read it again with the community as typed (after you change it, say). Greyed out while another device is being read (one at a time) or while the community is empty |
 | **Stop** | While it reads: stop it |
 
@@ -660,7 +660,7 @@ It asks with SNMP v2c, then v1 if v2c gets no answer, over UDP 161 (each request
 | Line | Where it comes from |
 |---|---|
 | **Version** | v2c or v1, whichever it answered |
-| **Name**, **Description**, **Location**, **Contact** | The device's system group (`sysName`, `sysDescr` and so on): what whoever set it up typed in, and its own description, often its model and firmware. **Contact** shows in the section only: it often names a person, with an email or phone number, so it's left out of the Results run, the Site report and the Site Bundle |
+| **Name**, **Description**, **Location**, **Contact** | The device's system group (`sysName`, `sysDescr` and so on): what whoever set it up typed in, and its own description, often its model and firmware. **Contact** shows in the section only: it often names a person, with an email or phone number, so it's left out of the Results run, the Site report and the Claude Handoff |
 | **Object ID**, **Maker** | Its `sysObjectID`, and the maker it names for the common ones (Cisco, HP, Fortinet, SonicWall, Ubiquiti, Synology, Brother and others) |
 | **Agent software** | Instead of **Maker**, when the object ID names software rather than a maker: *Net-SNMP* (an SNMP agent on Linux-based gear, NAS units and appliances), *Broadcom FASTPATH* (switch software several makers build on), *Microsoft's SNMP service* (any Windows computer) or *VMware* (an ESXi host, on someone's server). It says what answered, not who made the box |
 | **Uptime** | How long since its SNMP agent started: usually since it last restarted |
@@ -676,7 +676,7 @@ Readings belong to the open site. Opening another site clears them (the same add
 
 ### Example: what's on the office network?
 
-1. Open **Subnet Sweep**. **Range** already says this computer's subnet, say `192.168.1.0/24`.
+1. Open **Subnet Sweep**. **Ranges** already says this computer's subnet, say `192.168.1.0/24`.
 2. Leave **Mgmt ports** (under **Options**) on **Smart** if you're allowed to port-scan this network, or set **Off** if not, then press **Enter**.
 3. After a few seconds:
 
@@ -1808,13 +1808,13 @@ is-alive works with two Claude skills: **`/unifidump`**, which reads a UniFi exp
 
 ### The steps
 
-The steps run across the top of the window: done ones ticked in green, this one lit. Click any to go straight there; **‹ Back** and **Next ›** at the bottom move one at a time. Skip any step you have nothing for.
+The steps run across the top of the window: done ones ticked in green, this one lit. Click any to go straight there; **‹ Back** and **Next ›** at the bottom move one at a time. Skip any step you have nothing for. One button at a time is filled in as the one to press: a step's own (**Open files…**, **Sweep**) until it has something, then **Next ›**.
 
 | Step | What's there |
 |---|---|
 | **1 Site** | How the handoff works, in four lines. **Site name**: the client and building; it names the zip (`<site>.bundle.zip`) and the map, and is filled in from a UniFi backup's site when you open one. **Known problems (optional)**: anything you already know is wrong ("Closet 2 switch flaky"); it goes straight into the map's findings. **Redact** (**Ctrl+R**) works here as in Notes, and an amber line says when the text still looks like it holds a password, an email or a patient's details |
 | **2 Configs** | **Open files…** picks UniFi backups, SonicWall and Meraki exports, and last visit's map (`.dc.html`); they open in Config Export and on the Map too. A row for each file open, to tick or untick, and **Last visit's map**: Claude updates it rather than drawing a new one. **Where to get them** says where each kind is downloaded: UniFi under *Settings › System › Backups*, SonicWall under *Device › Settings › Firmware & Settings › Export Configuration*, Meraki as an API export |
-| **3 Sweep** | **Subnets or ranges**, filled in with this computer's network (add others with spaces between), and **Sweep** to run a Subnet Sweep from here (**Sweep again** once there's one). A warning says to tell the site's IT contact first: a sweep probes their devices. Rows for **Sweep inventory** and the **Results log** |
+| **3 Sweep** | **Ranges**, filled in from Subnet Sweep's **Ranges** (this computer's network until you've set them there; add others with spaces between), and **Sweep** to run a Subnet Sweep from here (**Sweep again** once there's one). Ranges typed here stay as typed; a sweep from here puts them in Subnet Sweep too. A warning says to tell the site's IT contact first: a sweep probes their devices. Rows for **Sweep inventory** and the **Results log** |
 | **4 Notes** | **Tech notes** and **Card notes**, each saying what was redacted. They go in as Notes redacts them: what you marked with **Redact**, and the passwords and keys of the configs loaded; nothing else is taken out. When a ticked part still looks like it holds something secret (a password, an email, a card number, a patient's details), an amber line says what, and so does its row on **5 Save**: redact it in Notes or untick the part. **Client devices (phones, laptops)**: **Client names**, what becomes of their names, which are often people's (**anonymized** by default: names replaced with tokens like `client-1a2b3c4d`, made from the MAC so a device reads the same in every file; or **none** or **full**). It covers the UniFi client table (none leaves it out), and the names of phones, laptops and PCs in the sweep inventory and Meraki DHCP reservations: anything the Map wouldn't call network gear, a NAS, a printer or a camera, the gateway aside. And **Draw them on the map** (off: infrastructure only) |
 | **5 Save** | **Check and save**: every row, ticked or not, saying what it is or what to do to have one. **Save for Claude…** writes the zip and copies the kickoff prompt; it's greyed out until something is ticked that has something in it |
 
@@ -1825,12 +1825,12 @@ The steps run across the top of the window: done ones ticked in green, this one 
 | UniFi backups | Every UniFi backup open in Config Export, each converted again with the handoff's client setting | on when loaded |
 | SonicWall exports | Every SonicWall export or report open in Config Export | on when loaded |
 | Meraki exports | Every Meraki export open in Config Export, its DHCP reservation names as the handoff's **Client names** says | on when loaded |
-| Current map | The `/mapnetwork` map open in Config Export, from an earlier visit (step 2 calls it **Last visit's map**): Claude updates it rather than starting over. It goes in as it was opened, so its row starts *Check it: …* when it holds a secret from the configs open now, a value marked in Notes, a key, token, email address or patient detail, and when it names client devices (a phone's or laptop's own name) while **Client names** isn't *full* | on when loaded |
+| Last visit's map | The `/mapnetwork` map open in Config Export, from an earlier visit: Claude updates it rather than starting over. It goes in as it was opened, so its row starts *Check it: …* when it holds a secret from the configs open now, a value marked in Notes, a key, token, email address or patient detail, and when it names client devices (a phone's or laptop's own name) while **Client names** isn't *full* | on when loaded |
 | Sweep inventory | The last finished Subnet Sweep, with phones', laptops' and PCs' names as **Client names** says (the Sweep's own **Inventory…** keeps them all) | on when there is one |
 | Results log | Every run in Results. Off by default: it can include other clients' hosts and domains, so the row lists its targets for you to check | off |
 | Tech notes | The Notes tab, redacted (the row says how much) | off |
 | Card notes | The notes on the live map's cards, redacted, each with its card's name, role, IP and MAC (`card-notes.json`) | on when there are any |
-| Claude Skills | The two skills themselves (about 650 KB), for a Claude that doesn't have them installed | on |
+| Claude skills | The two skills themselves (about 700 KB), for a Claude that doesn't have them installed | on |
 
 The zip also holds `manifest.json` (what each file is, this computer's LAN, gateway and WAN, and the answers to `/mapnetwork`'s questions) and `prompt.txt`, the kickoff prompt.
 
@@ -1867,7 +1867,7 @@ is-alive was built for sites with regulated data (healthcare, finance): it sends
 - **A crash report keeps out what it was handling.** If is-alive ever stops with an error, `startup.log` keeps where it happened and the error's wording, with any long quoted text (a note, a name, a config line) replaced by its length and the rest redacted like notes, since that log is what a bug report attaches.
 - **Everything else only when you run it.** No telemetry, no accounts, no analytics. A **Domain Health** run looks up this network's public address (one DNS query to OpenDNS) and asks the blacklists about it with the domain's mail servers, so the lists' operators see it; its MTA-STS and RDAP lookups go over HTTPS only. The manual is built in and opens with no network. Links (Help's online entries, the update link, a card's Web button) open in your own browser; **Report a problem** fills in only the version and the system (Windows or Linux), and sends nothing until you submit the form on GitHub.
 - **Which port am I on? only listens.** It sends nothing: it waits on the wired adapter for the switch's own LLDP or CDP announcement, which the switch sends to every port anyway, and parses it with a reader tested against damaged and random frames. On Windows it uses Npcap only if you installed it, never promiscuous; while it listens (65 seconds at most) Npcap lets all multicast frames through to that capture, and drops that when it closes. On Linux it needs the raw-socket capability, or reads what lldpd or systemd-networkd, already running, heard; it never suggests installing or starting lldpd, which would announce this computer to the switch. Port descriptions can hold a person's name (*J. Smith desk*): they go to Results and the Claude Handoff as the switch gave them. Its optional **Ask** sends SNMP to the one switch you type, asking for this computer's MAC only.
-- **SNMP only when you ask, to the one device you pick.** The inspector's **SNMP** sends to that device's UDP 161 and nothing else; a sweep and a Full scan never send SNMP. The community you type is kept in memory for the session only: never in settings, Results, the Site report or a Site Bundle.
+- **SNMP only when you ask, to the one device you pick.** The inspector's **SNMP** sends to that device's UDP 161 and nothing else; a sweep and a Full scan never send SNMP. The community you type is kept in memory for the session only: never in settings, Results, the Site report or a Claude Handoff zip.
 - **Port Check's VPN probes start a handshake and stop.** On UDP 500, 4500 and 1194 it sends the first packet of an IKEv2 or OpenVPN handshake with random bytes where the keys would go, reads the reply from that host and port only, and goes no further: no login, no pre-shared key, no certificate. Nothing about the VPN is stored beyond the Details line.
 - **Configs are sanitized on this computer** before anything is saved or shared, as described in [Config Export](#10-config-export). Notes and Known problems are redacted as described in [Notes](#12-notes).
 - **The clipboard:** on Windows, everything the app copies is kept out of clipboard history (Win+V), cloud clipboard sync and clipboard managers; when another program is holding the clipboard, nothing is copied and a message says so, rather than a copy that would land in history. On Linux, the app's copies are marked for clipboard managers (Klipper and others) to leave out of their history. When the app closes, it clears the clipboard if it still holds the app's last copy.
@@ -1878,7 +1878,7 @@ is-alive was built for sites with regulated data (healthcare, finance): it sends
 - **Nothing it writes can run:** a save keeps the type it offers (a name typed as `notes.bat` saves as `notes.bat.txt`), and CSV cells that start with `=`, `+`, `-` or `@` are escaped so Excel shows a hostile hostname as text instead of running it as a formula.
 - **Input is checked:** every field limits how much it takes (255 characters for most fields, 2,048 for a link, 1,000,000 characters in Notes, 20,000 characters in Known problems) and what kind of value it accepts, so a stray paste can't swell a field or start a run with nonsense.
 
-⚠️ **Scanning is visible.** Port Check, Subnet Sweep (with its **Mgmt ports**, **Smart** by default) and Full scan send probes that intrusion detection and endpoint protection may flag. Agree it with the site first; where it's sanctioned, the security team can exclude the tool or your computer.
+⚠️ **Scanning is visible.** Port Check, Subnet Sweep (with its **Mgmt ports**, **Smart** by default) and Full scan send probes that intrusion detection and endpoint protection may flag. Where you mustn't port-scan, set **Mgmt ports** to **Off**: the sweep and Full scan then check no ports. Agree it with the site first; where it's sanctioned, the security team can exclude the tool or your computer.
 
 ---
 

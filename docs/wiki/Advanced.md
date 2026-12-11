@@ -18,7 +18,7 @@ Enter a domain (`example.com`, `user@example.com` or a URL all work) and press E
 | **Autodiscover** | CNAME to `autodiscover.outlook.com` when mail is on Microsoft 365 |
 | **Domain expiry** | RDAP via the IANA bootstrap (fetched once per session): expiry date, registrar, hold / pending-delete status |
 
-DKIM keys can't be listed, only probed. If none of the common selectors match, take the `s=` value from a received message's `DKIM-Signature` header and add it in the **DKIM** field (Advanced's second row, beside **Resolver**).
+DKIM keys can't be listed, only probed. If none of the common selectors match, take the `s=` value from a received message's `DKIM-Signature` header and add it in **Options › DKIM** (beside **Resolver**).
 
 MTA-STS and RDAP use HTTPS with the OS certificate store (works behind TLS-inspecting firewalls) and honor `HTTPS_PROXY` / the Windows system proxy.
 

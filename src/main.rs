@@ -55,7 +55,7 @@ const DNS_TEST_NAME: &str = "cloudflare.com";
 /// Shown in the window title, the status bar and the full scan's Host info entry,
 /// so a screenshot or pasted log always says which build produced it.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const FULL_SCAN_TIP: &str = "Full scan: ping and port-check the gateway, trace to the internet, test DNS, sweep the LAN, and check for a captive portal, whether HTTPS is inspected, this computer's clock, the path MTU, the Wi-Fi signal and how it's joined to a domain. Results opens to show them. (Speed Test runs from its own tab.)";
+const FULL_SCAN_TIP: &str = "Full scan: ping the gateway and check its ports (not with Subnet Sweep's Mgmt ports Off), trace to the internet, test DNS, sweep the LAN, and check for a captive portal, whether HTTPS is inspected, this computer's clock, the path MTU, the Wi-Fi signal and how it's joined to a domain. Results opens to show them. (Speed Test runs from its own tab.)";
 
 #[derive(PartialEq, Clone, Copy, Debug)]
 enum Tab {
@@ -1243,9 +1243,15 @@ impl App {
         let gw = local.gateway.map(|g| g.to_string());
         self.ping.run(ctx, gw.as_deref().unwrap_or(WAN_TARGET), 4);
         self.scanning = vec![Tab::Ping, Tab::Trace, Tab::Dns];
-        if let Some(gw) = &gw {
-            self.ports.run(ctx, gw);
-            self.scanning.push(Tab::Ports);
+        // Mgmt ports Off is for a network that mustn't be port-scanned: the
+        // gateway's ports aren't checked either, and Results says so.
+        match tools::netcheck::gateway_ports(gw.as_deref(), self.sweep.ports_off()) {
+            Some(tools::netcheck::GatewayPorts::Check(gw)) => {
+                self.ports.run(ctx, &gw);
+                self.scanning.push(Tab::Ports);
+            }
+            Some(tools::netcheck::GatewayPorts::Skipped(e)) => self.log.push(e),
+            None => {}
         }
         self.trace.run(ctx, WAN_TARGET);
         self.dns.run(ctx, DNS_TEST_NAME);
