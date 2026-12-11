@@ -361,12 +361,14 @@ impl SpeedTool {
                     ui.label("Streams");
                     ui.add(egui::DragValue::new(&mut self.streams).range(1..=16))
                         .on_hover_text("Parallel connections. 4 suits most lines");
-                    ui.add_enabled(
+                    crate::widgets::tick(
+                        ui,
                         self.pick != Pick::Upload,
                         egui::Checkbox::new(&mut self.down, "Download"),
                     )
                     .on_disabled_hover_text("An upload URL can't measure download");
-                    ui.add_enabled(
+                    crate::widgets::tick(
+                        ui,
                         self.pick != Pick::File,
                         egui::Checkbox::new(&mut self.up, "Upload"),
                     )

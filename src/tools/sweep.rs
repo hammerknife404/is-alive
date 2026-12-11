@@ -696,16 +696,20 @@ impl SweepTool {
             ui.horizontal_wrapped(|ui| {
                 widgets::num(ui, "Timeout", &mut self.timeout_ms, 100..=10_000, " ms");
                 widgets::speed(ui, "sweep_speed", &mut self.threads, &mut self.rate);
-                ui.checkbox(&mut self.resolve_names, "Resolve names")
-                    .on_hover_text(
-                        "Name each device: from DNS, else the name it gives itself over NetBIOS \
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.resolve_names, "Resolve names"),
+                )
+                .on_hover_text(
+                    "Name each device: from DNS, else the name it gives itself over NetBIOS \
                      (Windows, NAS, many printers) or multicast DNS (Apple devices, printers, \
                      Linux). One small UDP question to each live device; off is quicker.\n\n\
                      On this computer's own network it also sends one DNS-SD (Bonjour) browse, \
                      which printers answer with their model, and one SSDP (UPnP) search. A \
                      device that answers only those, not ping or ARP, is listed too. Multicast \
                      stays on this segment: routed networks don't answer it",
-                    );
+                );
                 ui.label("Mgmt ports").on_hover_text(PORTS_TIP);
                 for p in PortCheck::ALL {
                     ui.radio_value(&mut self.ports, p, p.name())

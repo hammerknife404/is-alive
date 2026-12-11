@@ -36,7 +36,7 @@ The presenter clicks **Full scan** at the top of the left side. Several checks s
 | **Ping** | Your router answers, and how fast (in milliseconds; lower is better) |
 | **Port Check** | Which services the router offers (for example, web pages on 443) |
 | **Traceroute** | Every stop your traffic makes on the way to the internet |
-| **Lookup** | Website names are being turned into addresses correctly |
+| **DNS Lookup** | Website names are being turned into addresses correctly |
 | **Subnet Sweep** | Every device currently on the local network |
 
 **Takeaway:** in about 15 seconds you know whether the problem is your computer, your router, or the internet beyond it.

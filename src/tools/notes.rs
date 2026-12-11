@@ -2091,7 +2091,11 @@ impl NotesTool {
                             .color(widgets::warn()),
                     )
                     .on_hover_text("Hidden in saves, copies and the Claude Handoff");
-                    ui.checkbox(&mut self.show_hits, "Highlight in the editor");
+                    crate::widgets::tick(
+                        ui,
+                        true,
+                        egui::Checkbox::new(&mut self.show_hits, "Highlight in the editor"),
+                    );
                 }
                 self.overrides_menu(ui);
                 let (words, lines) = (shape.words, shape.lines);

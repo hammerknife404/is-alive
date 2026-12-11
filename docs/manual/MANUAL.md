@@ -1616,7 +1616,7 @@ Before the first run, the list says *No runs yet.*, and **Full scan** beside it 
 
 | Button | What it does |
 |---|---|
-| **Run again** | The same tool on the same target, with its tab's settings as they are now (a ping sends 4); the new run opens here as it goes. Not for Lookup, whose record type and resolver a rerun wouldn't repeat. Greyed out, saying why when you hover it, where a rerun wouldn't repeat the run: a Wake (it would only ping), a TCP ping (it sends ICMP), a Port Check of other ports than **Common** (it checks Common); and while that tool is running (stop the run first: what it found goes to Results), the same for a test started from the inspector or a Map card |
+| **Run again** | The same tool on the same target, with its tab's settings as they are now (a ping sends 4); the new run opens here as it goes. Not for DNS Lookup, whose record type and resolver a rerun wouldn't repeat. Greyed out, saying why when you hover it, where a rerun wouldn't repeat the run: a Wake (it would only ping), a TCP ping (it sends ICMP), a Port Check of other ports than **Common** (it checks Common); and while that tool is running (stop the run first: what it found goes to Results), the same for a test started from the inspector or a Map card |
 | **On map** | Select its target on the Map, when the target is an address. Greyed out, saying *Not on the map*, when the live map has no card at that address |
 | **Copy / Save…** | This run as text. In **Table**, **Copy** copies the table instead, tab-separated with its headings, to paste into a spreadsheet |
 | **Export ▾** | This run as **CSV**, **JSON**, **Markdown** or **HTML** |

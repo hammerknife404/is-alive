@@ -1529,11 +1529,7 @@ impl App {
     pub(crate) fn running_names(&self) -> Vec<&'static str> {
         let mut names: Vec<&'static str> = Vec::new();
         for (tool, ..) in self.running() {
-            let name = if tool == "Lookup" {
-                nav::name_of(Tab::Dns)
-            } else {
-                tool
-            };
+            let name = log::shown_name(tool);
             if !names.contains(&name) {
                 names.push(name);
             }

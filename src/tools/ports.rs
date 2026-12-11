@@ -276,9 +276,22 @@ impl PortTool {
             ui.horizontal_wrapped(|ui| {
                 widgets::num(ui, "Timeout", &mut self.timeout_ms, 100..=30_000, " ms");
                 widgets::speed(ui, "port_speed", &mut self.threads, &mut self.rate);
-                ui.checkbox(&mut self.show_closed, "Show closed/filtered");
-                ui.checkbox(&mut self.prefer_v6, "Prefer IPv6");
-                ui.checkbox(&mut self.certs, "Certificates").on_hover_text(
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.show_closed, "Show closed/filtered"),
+                );
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.prefer_v6, "Prefer IPv6"),
+                );
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.certs, "Certificates"),
+                )
+                .on_hover_text(
                     "Read the TLS certificate on each open port that speaks TLS (HTTPS, SSL-VPN, \
                      LDAPS...): who it's for, who issued it, when it expires, and whether this \
                      computer trusts it",

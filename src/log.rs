@@ -192,6 +192,17 @@ const FORMAT: &str = "is-alive-results-1";
 /// The log's own cap with room for JSON's quoting and the tables.
 const FILE_MAX: u64 = 3 * MAX_BYTES as u64;
 
+/// The name a run's tool goes by on screen, for the name it's logged
+/// under: the same as the nav's. DNS Lookup's runs are logged as "Lookup"
+/// (in `results.json` files already saved, and in the handoff zip), so the
+/// stored name stays and only what's shown changes.
+pub(crate) fn shown_name(tool: &str) -> &str {
+    match tool {
+        "Lookup" => "DNS Lookup",
+        t => t,
+    }
+}
+
 /// Every tool that logs runs, by the name it logs under, with its table's
 /// columns: a saved run is read back only as one of these (names and
 /// columns are the app's own, never the file's).
@@ -681,6 +692,22 @@ fn longest_run(s: &str, c: char) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Results names a run's tool as the nav does, whatever it's logged as;
+    /// a tool logged under its nav name shows as it is.
+    #[test]
+    fn runs_show_under_the_names_the_nav_uses() {
+        assert_eq!(shown_name("Lookup"), crate::nav::name_of(crate::Tab::Dns));
+        assert_eq!(
+            shown_name("Domain Health"),
+            crate::nav::name_of(crate::Tab::Advanced)
+        );
+        assert_eq!(
+            shown_name("Port Check"),
+            crate::nav::name_of(crate::Tab::Ports)
+        );
+        assert_eq!(shown_name("Network checks"), "Network checks");
+    }
 
     #[test]
     fn columns_read_as_words_with_their_units() {

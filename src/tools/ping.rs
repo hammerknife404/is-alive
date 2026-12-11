@@ -414,7 +414,11 @@ impl PingTool {
                 if self.mode == Mode::Icmp {
                     widgets::num(ui, "Size", &mut self.size, 0..=65_500, " B");
                 }
-                ui.checkbox(&mut self.prefer_v6, "Prefer IPv6");
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.prefer_v6, "Prefer IPv6"),
+                );
             });
         });
     }

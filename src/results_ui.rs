@@ -290,7 +290,9 @@ impl App {
         let needle = self.filter.trim().to_lowercase();
         let hit = |tool: &str, text: &str| {
             needle.is_empty()
-                || tool.to_lowercase().contains(&needle)
+                || crate::log::shown_name(tool)
+                    .to_lowercase()
+                    .contains(&needle)
                 || text.to_lowercase().contains(&needle)
         };
         // Matching the log is the costly part (it can be megabytes): only
@@ -551,7 +553,10 @@ impl App {
                     ),
                 )
             };
-            if ui.checkbox(&mut keep, label).on_hover_text(tip).changed() {
+            if crate::widgets::tick(ui, true, egui::Checkbox::new(&mut keep, label))
+                .on_hover_text(tip)
+                .changed()
+            {
                 keep_to = Some(keep);
             }
             ui.separator();
@@ -604,12 +609,13 @@ impl App {
             (None, None) => return,
         };
         ui.add_space(6.0);
+        let shown = crate::log::shown_name(tool);
         let title = if target.is_empty() {
-            tool
+            shown
         } else {
             target.as_str()
         };
-        inspector::header(ui, tool, title, None, None);
+        inspector::header(ui, shown, title, None, None);
         ui.weak(&meta);
         ui.add_space(6.0);
         let tab = tab_of(tool);
@@ -640,9 +646,9 @@ impl App {
                 };
                 let d = crate::runs_compare::compare(before, after);
                 let title = if target.is_empty() {
-                    tool.to_string()
+                    shown.to_string()
                 } else {
-                    format!("{tool} {target}")
+                    format!("{shown} {target}")
                 };
                 let text = d.render(&title, &before.started, &after.started);
                 Some((
@@ -1147,7 +1153,7 @@ fn run_row(
     };
     let mut first = egui::text::LayoutJob::default();
     first.append(
-        tool,
+        crate::log::shown_name(tool),
         0.0,
         egui::TextFormat::simple(egui::FontId::proportional(theme::BODY), strong),
     );

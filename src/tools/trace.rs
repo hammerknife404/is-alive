@@ -125,8 +125,16 @@ impl TraceTool {
             ui.horizontal_wrapped(|ui| {
                 widgets::num(ui, "Max hops", &mut self.max_hops, 1..=64, "");
                 widgets::num(ui, "Timeout", &mut self.timeout_ms, 100..=10_000, " ms");
-                ui.checkbox(&mut self.resolve_names, "Resolve names");
-                ui.checkbox(&mut self.prefer_v6, "Prefer IPv6");
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.resolve_names, "Resolve names"),
+                );
+                crate::widgets::tick(
+                    ui,
+                    true,
+                    egui::Checkbox::new(&mut self.prefer_v6, "Prefer IPv6"),
+                );
             });
         });
         widgets::error(ui, &self.err);

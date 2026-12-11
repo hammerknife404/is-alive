@@ -397,7 +397,7 @@ impl DomainJoin {
             if running {
                 widgets::spinner(ui);
             }
-            ui.checkbox(&mut self.all, "Everything")
+            crate::widgets::tick(ui, true, egui::Checkbox::new(&mut self.all, "Everything"))
                 .on_hover_text(if cfg!(windows) {
                     "Every field dsregcmd printed, the signed-in account and diagnostics among \
                      them. Off: the fields that say how it's joined and whether that works \

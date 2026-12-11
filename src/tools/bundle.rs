@@ -656,8 +656,12 @@ impl BundleTool {
         ui.horizontal(|ui| {
             export::clients_choice(ui, "bundle_clients", &mut self.clients);
             ui.separator();
-            ui.checkbox(&mut self.map_clients, "Draw them on the map")
-                .on_hover_text("Put client devices on the map (off: infrastructure only)");
+            crate::widgets::tick(
+                ui,
+                true,
+                egui::Checkbox::new(&mut self.map_clients, "Draw them on the map"),
+            )
+            .on_hover_text("Put client devices on the map (off: infrastructure only)");
         });
     }
 
@@ -1423,12 +1427,12 @@ pub(crate) fn part_row(
 ) {
     match loaded {
         Some(detail) => {
-            ui.checkbox(on, name);
+            crate::widgets::tick(ui, true, egui::Checkbox::new(on, name));
             ui.add(egui::Label::new(RichText::new(&detail).weak()).truncate())
                 .on_hover_text(detail);
         }
         None => {
-            ui.add_enabled(false, egui::Checkbox::new(&mut false, name));
+            crate::widgets::tick(ui, false, egui::Checkbox::new(&mut false, name));
             ui.weak(missing);
         }
     }
