@@ -57,13 +57,18 @@ impl CalcTool {
         let mut sweep = None;
 
         ui.horizontal(|ui| {
-            widgets::field(
+            widgets::lead(ui, "Subnet");
+            widgets::line(
                 ui,
-                "Subnet",
                 Field::Subnet,
                 &mut self.input,
-                300.0,
-                "10.0.0.0/22, 10.0.0.5 255.255.252.0, 2001:db8::/48 or 10.0.0.1-99",
+                widgets::MAIN_W,
+                "10.0.0.0/22 or 10.0.0.1-99",
+            )
+            .on_hover_text(
+                "A prefix (/22), a netmask (10.0.0.5 255.255.252.0) or an ACL wildcard \
+                 (0.0.3.255) after the address; IPv6 too (2001:db8::/48). A range \
+                 (10.0.0.1-99) shows the CIDR blocks that cover it.",
             );
             if let Some((ip, bits)) = info.lan
                 && ui
@@ -74,15 +79,25 @@ impl CalcTool {
                 self.input = format!("{ip}/{bits}");
             }
         });
-        widgets::toolbar_note(
-            ui,
-            "A prefix (/22), a netmask (255.255.252.0) or an ACL wildcard (0.0.3.255) after \
-             the address; IPv6 too. A range shows the CIDR blocks that cover it.",
-        );
+        // What won't read says so above the rule, as every tab's errors do.
+        let blank = self.input.trim().is_empty();
+        if let Err(e) = &parsed
+            && !blank
+        {
+            widgets::error_text(ui, e);
+        }
         ui.separator();
         widgets::status_row(
             ui,
-            |_| {},
+            |ui| {
+                // What the box holds, and its size.
+                if let Ok(p) = &parsed {
+                    let (what, size) = headline(p);
+                    ui.label(RichText::new(what).strong());
+                    ui.separator();
+                    ui.label(size);
+                }
+            },
             |ui| {
                 let ok = parsed.is_ok();
                 ui.add_enabled_ui(ok, |ui| {
@@ -112,16 +127,14 @@ impl CalcTool {
 
         let input = match parsed {
             Ok(i) => i,
-            Err(e) => {
-                if self.input.trim().is_empty() {
+            Err(_) => {
+                if blank {
                     widgets::empty_state(
                         ui,
                         "Work out a subnet",
                         "Enter a subnet, an address and mask, or a range.",
                         &[],
                     );
-                } else {
-                    widgets::error_text(ui, &e);
                 }
                 return sweep;
             }
@@ -189,7 +202,7 @@ impl CalcTool {
         let mut n = 1u128 << b.split_bits(self.split);
         ui.horizontal(|ui| {
             let h = ui.spacing().interact_size.y;
-            cell(ui, KEY_W, h, RichText::new("Split into").strong());
+            cell(ui, KEY_W, h, RichText::new("Split into"));
             ui.add(
                 egui::DragValue::new(&mut self.split)
                     .range(lo..=hi)
@@ -278,10 +291,9 @@ impl CalcTool {
             Ok(Input::Range(a, z)) => {
                 let blocks = subnet::cover(*a, *z);
                 let mut s = format!(
-                    "Range {a} - {z}: {} addresses in {} CIDR block{}\n",
+                    "Range {a} - {z}: {} addresses in {}\n",
                     subnet::range_len(*a, *z),
-                    blocks.len(),
-                    if blocks.len() == 1 { "" } else { "s" }
+                    widgets::plural(blocks.len(), "CIDR block", "CIDR blocks")
                 );
                 for b in blocks {
                     s += &format!("{}\n", b.cidr());
@@ -397,10 +409,9 @@ fn details(ui: &mut Ui, b: &Block, i: &Info) {
 fn range_ui(ui: &mut Ui, a: IpAddr, z: IpAddr) {
     let blocks = subnet::cover(a, z);
     ui.label(format!(
-        "{a} to {z}: {} addresses, covered exactly by {} CIDR block{}",
+        "{a} to {z}: {} addresses, covered exactly by {}",
         subnet::range_len(a, z),
-        blocks.len(),
-        if blocks.len() == 1 { "" } else { "s" }
+        widgets::plural(blocks.len(), "CIDR block", "CIDR blocks")
     ));
     ui.weak(
         "The fewest blocks that hold exactly this range, as a firewall address group needs them.",
@@ -421,6 +432,34 @@ fn range_ui(ui: &mut Ui, a: IpAddr, z: IpAddr) {
             ui.end_row();
         }
     });
+}
+
+/// The status row's words for what the box holds: the block and how many
+/// hosts it has ("192.0.2.0/24", "254 usable"), or the range and the
+/// blocks that cover it.
+fn headline(input: &Input) -> (String, String) {
+    match input {
+        Input::Block(b) => {
+            let i = b.info();
+            let size = if b.v6() {
+                format!(
+                    "{} addresses",
+                    subnet::count(i.host_bits, 1u128.checked_shl(i.host_bits))
+                )
+            } else {
+                format!("{} usable", subnet::count(i.host_bits, i.usable))
+            };
+            (b.cidr(), size)
+        }
+        Input::Range(a, z) => (
+            format!("{a} - {z}"),
+            format!(
+                "{} addresses in {}",
+                subnet::range_len(*a, *z),
+                widgets::plural(subnet::cover(*a, *z).len(), "CIDR block", "CIDR blocks")
+            ),
+        ),
+    }
 }
 
 /// What Subnet Sweep can take from this input, if anything: IPv4, and no
@@ -516,5 +555,23 @@ mod tests {
             "{r}"
         );
         assert!(r.contains("10.0.0.0/30\n10.0.0.4/31\n"), "{r}");
+    }
+
+    /// The status row names what's in the box and its size.
+    #[test]
+    fn the_status_row_names_the_block_and_its_hosts() {
+        let h = |s: &str| headline(&subnet::parse(s).unwrap());
+        assert_eq!(
+            h("192.0.2.9/24"),
+            ("192.0.2.0/24".into(), "254 usable".into())
+        );
+        assert_eq!(
+            h("10.0.0.0-10.0.0.5"),
+            (
+                "10.0.0.0 - 10.0.0.5".into(),
+                "6 addresses in 2 CIDR blocks".into()
+            )
+        );
+        assert_eq!(h("10.0.0.0-10.0.0.3").1, "4 addresses in 1 CIDR block");
     }
 }

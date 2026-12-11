@@ -1466,12 +1466,14 @@ Reading it: the line is fast, and calls are fine while it's quiet. The moment so
 
 | Control | What it does |
 |---|---|
-| **Subnet** | A block (`10.0.0.0/22`), an address with a netmask (`10.0.0.5 255.255.252.0`) or an ACL wildcard (`10.0.0.5 0.0.3.255`), an IPv6 block (`2001:db8::/48`), or a range (`10.0.0.5-10.0.1.20`). It starts with this computer's subnet |
+| **Subnet** | A block (`10.0.0.0/22`), an address with a netmask (`10.0.0.5 255.255.252.0`) or an ACL wildcard (`10.0.0.5 0.0.3.255`), an IPv6 block (`2001:db8::/48`), or a range (`10.0.0.5-10.0.1.20`); hover the box for the forms it takes. It starts with this computer's subnet. What it can't read is said in red under it |
 | **This network** | Put this computer's subnet back in the box |
 | **Check address** | Is this address inside the block, and which number is it? |
 | **Split into** | Split the block into smaller ones of this size; **Copy list** copies them one per line |
 | **Sweep** | Send the block or range to [Subnet Sweep](#7-subnet-sweep) and start it (IPv4, up to 65,536 addresses) |
 | **Copy / Save…** | The block's details as text |
+
+**The status row** names the block and how many usable hosts it has (*192.0.2.0/24 · 254 usable*), or the range and the blocks that cover it (*10.0.0.0 - 10.0.0.5 · 6 addresses in 2 CIDR blocks*).
 
 **The details:** Address, Block, Type (private, public, CGNAT, link-local, loopback, multicast…), Netmask, Wildcard, Mask in binary, Network, Broadcast, First host, Last host, Addresses, Usable hosts, and the Previous and Next blocks of the same size. Click any value to copy it.
 
