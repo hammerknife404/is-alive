@@ -1053,7 +1053,7 @@ Under the toolbar the map says what it needs to: that it's a plan or a training 
 
 ### The exploded view
 
-**Explode** (bottom right, above the zoom buttons, or **E**) pulls the map apart like an exploded drawing of a machine. Each role gets a plate of its own, stacked from the internet at the top to the clients at the bottom, tilted back so you look down on them from a corner. It is the same map opened up, in whichever layout you picked: press **Explode** or **E** again and every card goes back where it was.
+**Flat | Exploded | 3D** (bottom right, above the zoom buttons) picks how the map is drawn. **Exploded** (or **E**) pulls the map apart like an exploded drawing of a machine. Each role gets a plate of its own, stacked from the internet at the top to the clients at the bottom, tilted back so you look down on them from a corner. It is the same map opened up, in whichever layout you picked: pick **Flat** or press **E** again and every card goes back where it was.
 
 | On screen | What it is |
 |---|---|
@@ -1062,12 +1062,12 @@ Under the toolbar the map says what it needs to: that it's a plan or a training 
 | **A line** | From each uplink straight down to the plate its cards sit on, then across that plate to each of them. Cards under one uplink share the way down |
 | **A small ring** | Where a line from the plate above lands |
 
-While the map is opened up, a row of controls sits beside **Explode**:
+While the map is opened up, a row of controls sits beside **Flat | Exploded | 3D**:
 
 | Control | What it does |
 |---|---|
 | **⟲ / ⟳** | Turn the view an eighth of a turn left or right (also **[** and **]**). **Alt+drag** on the map turns it freely, the near side following your hand |
-| **Explode** slider | How far the plates are pulled apart. All the way left is the flat map, and leaves the view |
+| **Spread** slider | How far the plates are pulled apart. All the way left is the flat map, and leaves the view |
 | **Split** slider | Pulls each branch of the network away from the others, onto plates of its own: a switch and everything under it, or each site's firewall and its network. The branches are the ones under the first card the tree forks at |
 
 Everything else works as on the flat map: click a card for its inspector and its lit path to the internet (the rest dims), **Ctrl+click** to add cards, right-click for the menu, search, **Layers**, the legend, **Fit** and the zoom buttons. Opening the view shows the whole map; on a big site that is small, so zoom in on the plate you want. **Esc** lets go of the selected cards, and pressed again with none selected goes back to the flat map.
@@ -1086,7 +1086,7 @@ With **Animate** off the view opens, turns and closes at once.
 
 #### 3D
 
-**3D** (beside **Explode**, or **3**) turns the opened-up map into a thing in space, seen from a point: nearer cards are drawn bigger and farther ones smaller, each plate floats above the next, and you can look at it from any side and any height. From the flat map it opens the map up first. Press **3D** or **3** again for the exploded drawing; **Explode**, **E** or **Esc** (with nothing selected) for the flat map.
+**3D** (the last of **Flat | Exploded | 3D**, or **3**) turns the opened-up map into a thing in space, seen from a point: nearer cards are drawn bigger and farther ones smaller, each plate floats above the next, and you can look at it from any side and any height. From the flat map it opens the map up first. Pick **Exploded** (or press **3** again) for the exploded drawing; **Flat**, **E** or **Esc** (with nothing selected) for the flat map.
 
 | On screen | What it is |
 |---|---|
@@ -1103,7 +1103,7 @@ With **Animate** off the view opens, turns and closes at once.
 | Turn it a step | **⟲ / ⟳**, or **[** and **]** |
 | Let it turn by itself | **Spin**, in the row of controls: once round in about 40 seconds. It holds still once the map has been left alone for half a minute, and needs **Animate** on |
 
-Selecting, the inspector, lit paths, search, **Layers**, **Explode** and **Split** work as in the exploded view. A saved map keeps 3D and the height you looked from. **Export ▾ › SVG** and **PNG** save the exploded drawing from the same side, since a picture's cards are all one size.
+Selecting, the inspector, lit paths, search, **Layers**, **Spread** and **Split** work as in the exploded view. A saved map keeps 3D and the height you looked from. **Export ▾ › SVG** and **PNG** save the exploded drawing from the same side, since a picture's cards are all one size.
 
 ### Boxes
 
@@ -1200,7 +1200,7 @@ Right-click a card, or click **⋯** at the top of it in the inspector. Under th
 | **Select with everything below it** | This card and every card under it, all the way down |
 | **Add note…** / **Edit note…** / **Remove note** | Write a note on the card, change it or take it off (see *Notes on cards* below). On several selected cards: **Add note to N cards…** puts the same note on each (in place of any they have), and **Remove notes** takes theirs off |
 | **Show 8 more clients** / **Show all N clients** (once some show, **Show the other N clients**) / **Hide** or **Fold clients** | (A switch, AP or firewall with clients not drawn, or its **+N more** card) The same as its **+N** and **−** chips: the next few clients, best first, all of them, or back to what **Clients** shows |
-| **Ping**, **Port Check**, **Traceroute** | (A card with an IP) The inspector's quick check, run on this card: it joins the selection if it wasn't in it (other selected cards stay), and the inspector scrolls to the result under **Results** in its section. Greyed out while that check is still running on it |
+| **Ping**, **Port Check**, **Traceroute** | (A card with an IP) The inspector's quick check, run on this card: it joins the selection if it wasn't in it (other selected cards stay), and the inspector scrolls to the result under **Quick checks** in its section. Greyed out while that check is still running on it |
 | **Open in a tab** ▸ | (A card with an IP) A full Ping, Port Check or Traceroute of its IP in that tab |
 | **Open web admin** | (Firewalls and gateways, switches, access points and other network gear; servers and devices that have a web page: a NAS, ESXi or Proxmox, iDRAC/iLO/IPMI, a backup appliance, a UPS or PDU card, or any with a web port known to be open) Its web page in your browser: `https://` and its IP, or the port its open ports point to |
 | **Wake (Wake-on-LAN)** | (A card with a MAC known from a sweep of this network or a backup) A Wake-on-LAN packet to wake a computer that's asleep or switched off. It goes out as a broadcast on the device's network, so it reaches a device on this computer's own network, or further only if the router passes it on (a card inside a range a sweep covered whole also gets that range's broadcast, which only helps if the range is its real subnet and the router forwards directed broadcasts: off by default on most); the device wakes only if Wake-on-LAN is turned on in its BIOS and network card. Ping it a minute later to see it come up. A private (randomized) MAC gets no item: phones and virtual adapters don't wake this way. On several selected cards, **Wake all (N)** wakes each one with a MAC, and one message says how many went out |
@@ -1223,14 +1223,13 @@ A card's details open in the [inspector](#how-every-tab-is-laid-out), the same p
 Each selected card gets a section, newest on top. A whole site or role box picked at once can be hundreds of cards: the top 20 get a section, the rest stay lit on the map, and a line at the bottom says how many more are picked.
 
 - **The role and name**, with its address (or what stands for one: *WAN …*, a site's hosts), its zone and tags; **⋯** (the card's right-click menu, see above), the 📌 pin button and **×** at the top.
-- **Ping**, **Port Check**, **Traceroute**: a quick check of this device, right here. The short result (`4/4 replies · avg 0.34 ms · 0% loss`, `Open: 22, 80, 443 · 12 closed`) shows under **Results**, and the inspector scrolls to it; click the check's name (or the arrow beside it) for the details, **⟲** to run again, **■** to stop, **×** to clear, or **Open in tab** for a full run in that tab. Up to three run at once. These spot checks stay with the card but don't go to the Results tab.
+- **Ping**, **Port Check**, **Traceroute**: a quick check of this device, right here (one term for these, here and on the card menu: *quick checks*). The short result (`4/4 replies · avg 0.34 ms · 0% loss`, `Open: 22, 80, 443 · 12 closed`) shows under **Quick checks**, right below the buttons, and the inspector scrolls to it; click the check's name (or the arrow beside it) for the details, **⟲** to run again, **■** to stop, **×** to clear, or **Open in tab** for a full run in that tab. Up to three run at once. These spot checks stay with the card but don't go to the Results tab.
 - **Web** (when the device has 443, 8443 or 80 open) opens its web page in your browser.
-- **SNMP** asks this device over SNMP what it is: model, firmware (or software) version, serial, a printer's supplies, the switch port it's on. The reading shows in an **SNMP** section under the buttons and goes to the Results tab as an **SNMP** run. It's the same read, and the same session-only community, as [Subnet Sweep's](#reading-a-device-over-snmp): a device read in one shows the same in the other.
+- **SNMP** asks this device over SNMP what it is: model, firmware (or software) version, serial, a printer's supplies, the switch port it's on. The reading shows in an **SNMP** section under the buttons (after **Quick checks**) and goes to the Results tab as an **SNMP** run. It's the same read, and the same session-only community, as [Subnet Sweep's](#reading-a-device-over-snmp): a device read in one shows the same in the other.
 - **SSH** (when port 22 is open) and **RDP** (when 3389 is open) connect to the device in the computer's own client, which asks for the log-in; is-alive stores no passwords. On Windows, SSH opens `ssh` (built into Windows 10 and 11) in a console window that stays open when it ends, so a refused connection can be read; RDP opens Remote Desktop Connection (`mstsc`). On Linux, SSH opens in the desktop's terminal (Konsole, Ptyxis, GNOME Terminal and others); RDP uses Remmina or FreeRDP. A button is left out when the computer has no client for it. Hover one to see what it runs.
 - **Action items:** the card's own warnings and the findings that name it.
 - **Details:** its IP (when the line under its name says something else), MAC and what saw it (sweep, backup, map), then everything the source said about it. Each line shows once. A device that answers the sweep on a second address with the same MAC (an alias, a second IP on one network card) stays one card, and that address's lines start with *Also at 10.0.0.252:*.
 - **Open ports**, each with what it's for (`22 ssh`, `443 https`).
-- **Results:** the quick checks above.
 - **Note:** the note you wrote on it, with **Edit** and **Remove**, and where it's kept (see below); **Add note** starts one.
 - **Connections:** its uplink and what hangs off it; click one to show that card, **Ctrl+click** to add it to the selection.
 

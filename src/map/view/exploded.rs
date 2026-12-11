@@ -322,47 +322,86 @@ impl MapView {
         }
     }
 
-    /// Explode and 3D, above the zoom buttons in the corner of `place`;
-    /// and, while the map is opened up, beside them: turn left and right,
-    /// how far it's exploded, how far split, and (in 3D) Spin.
+    /// Flat | Exploded | 3D, above the zoom buttons in the corner of
+    /// `place`; and, while the map is opened up, beside them: turn left and
+    /// right, how far it's spread, how far split, and (in 3D) Spin.
     pub(super) fn explode_controls(&mut self, ui: &mut Ui, place: Rect) {
         let h = crate::theme::TARGET_H;
-        let (w, w3) = (74.0, 40.0);
         // Left of Save, where a narrow canvas puts it above the zoom
         // buttons too.
         let (right, y) = match tabs::toggle_rect(place) {
             Some(save) if save.max.y < place.max.y - 30.0 => (save.min.x - 6.0, save.min.y),
             _ => (place.max.x - 10.0, place.max.y - 10.0 - 2.0 * h - 8.0),
         };
+        // Each segment its name and widgets::segmented's padding; 3D gives
+        // way first when room is short (its key still works).
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        let seg = |t: &str| {
+            ui.painter()
+                .layout_no_wrap(t.to_owned(), font.clone(), Color32::WHITE)
+                .size()
+                .x
+                + 20.0
+        };
+        let two = seg("Flat") + seg("Exploded");
+        let with_3d = right - two - seg("3D") >= place.min.x + 4.0;
+        let w = if with_3d { two + seg("3D") } else { two };
         if right - w < place.min.x + 4.0 {
             return;
         }
-        let r = Rect::from_min_size(pos2(right - w, y), vec2(w, h));
-        if ui
-            .put(r, egui::Button::new("Explode").selected(self.ex_on))
-            .on_hover_text(
-                "Exploded view: the map pulled apart into a plate for each role, like an \
-                 exploded drawing, with a line from each uplink down to its cards (E)",
-            )
-            .clicked()
-        {
-            self.explode_toggle();
-        }
-        let mut left = right - w - 4.0;
-        if left - w3 >= place.min.x + 4.0 {
-            let r = Rect::from_min_size(pos2(left - w3, y), vec2(w3, h));
+        let (on, three) = (self.ex_on, self.three_d());
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(Rect::from_min_size(pos2(right - w, y), vec2(w, h)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        let pick = widgets::segmented(&mut child, |ui| {
+            let mut pick = None;
             if ui
-                .put(r, egui::Button::new("3D").selected(self.three_d()))
+                .selectable_label(!on, "Flat")
+                .on_hover_text("The map as laid out, flat (E goes back and forth)")
+                .clicked()
+            {
+                pick = Some(0);
+            }
+            if ui
+                .selectable_label(on && !three, "Exploded")
                 .on_hover_text(
-                    "3D: the opened-up map seen from a point, nearer cards bigger. Drag to \
-                     turn and tip it, Shift+drag to move it, scroll to zoom (3)",
+                    "The map pulled apart into a plate for each role, like an exploded \
+                     drawing, with a line from each uplink down to its cards (E)",
                 )
                 .clicked()
             {
-                self.three_d_toggle();
+                pick = Some(1);
             }
-            left -= w3 + 4.0;
+            if with_3d
+                && ui
+                    .selectable_label(three, "3D")
+                    .on_hover_text(
+                        "The opened-up map seen from a point, nearer cards bigger. Drag to \
+                         turn and tip it, Shift+drag to move it, scroll to zoom (3)",
+                    )
+                    .clicked()
+            {
+                pick = Some(2);
+            }
+            pick
+        });
+        match pick {
+            Some(0) if on => self.explode_toggle(),
+            Some(1) => {
+                if !on {
+                    self.explode_toggle();
+                }
+                // Opened up from flat after 3D comes back in 3D: not here.
+                if self.three_d() {
+                    self.three_d_toggle();
+                }
+            }
+            Some(2) if !three => self.three_d_toggle(),
+            _ => {}
         }
+        let left = right - w - 4.0;
         if !self.ex_on {
             return;
         }
@@ -436,7 +475,7 @@ impl MapView {
             ui,
             r,
             &mut cam.amount,
-            "Explode",
+            "Spread",
             "How far the plates are pulled apart: all the way left is the flat map",
         );
         let r = place(slider + label);

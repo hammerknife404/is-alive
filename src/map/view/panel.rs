@@ -265,6 +265,33 @@ impl MapView {
             }
             ui.add_space(6.0);
             self.card_actions(ui, i, ev);
+            // Its quick checks, as they run and once they're done: under
+            // the buttons that start them, before the SNMP reading.
+            let runs = self.runs.runs(&n.id);
+            let reveal = revealing(ui.ctx(), &n.id);
+            if !runs.is_empty() {
+                insp::section(ui, "Quick checks");
+                for r in runs {
+                    let top = ui.cursor().top();
+                    let e = run_section(ui, &n.id, r, busy);
+                    if reveal == Some(r.tool) {
+                        let rect = Rect::from_x_y_ranges(
+                            ui.max_rect().x_range(),
+                            top..=ui.min_rect().bottom(),
+                        );
+                        ui.scroll_to_rect(rect, Some(egui::Align::Center));
+                        ui.ctx().data_mut(|d| d.remove::<Reveal>(reveal_id()));
+                    }
+                    match e {
+                        Some(RunEv::Again) => *ev = Some(PanelEv::Run(i, r.tool)),
+                        Some(RunEv::Stop) => *ev = Some(PanelEv::Stop(i, r.tool)),
+                        Some(RunEv::Clear) => *ev = Some(PanelEv::Clear(i, r.tool)),
+                        Some(RunEv::Tab) => act = Some(tab(r.tool, r.ip.to_string())),
+                        None => {}
+                    }
+                }
+            }
+
             if let Some(ip) = n.ip {
                 crate::tools::snmp::section(ui, ip.into());
             }
@@ -354,32 +381,6 @@ impl MapView {
                 insp::chips(ui, &ports);
             }
 
-            // Its quick tests, as they run and once they're done.
-            let runs = self.runs.runs(&n.id);
-            let reveal = revealing(ui.ctx(), &n.id);
-            if !runs.is_empty() {
-                insp::section(ui, "Results");
-                for r in runs {
-                    let top = ui.cursor().top();
-                    let e = run_section(ui, &n.id, r, busy);
-                    if reveal == Some(r.tool) {
-                        let rect = Rect::from_x_y_ranges(
-                            ui.max_rect().x_range(),
-                            top..=ui.min_rect().bottom(),
-                        );
-                        ui.scroll_to_rect(rect, Some(egui::Align::Center));
-                        ui.ctx().data_mut(|d| d.remove::<Reveal>(reveal_id()));
-                    }
-                    match e {
-                        Some(RunEv::Again) => *ev = Some(PanelEv::Run(i, r.tool)),
-                        Some(RunEv::Stop) => *ev = Some(PanelEv::Stop(i, r.tool)),
-                        Some(RunEv::Clear) => *ev = Some(PanelEv::Clear(i, r.tool)),
-                        Some(RunEv::Tab) => act = Some(tab(r.tool, r.ip.to_string())),
-                        None => {}
-                    }
-                }
-            }
-
             // The technician's note, its editor, or Add note.
             let writing = edit.as_ref().is_some_and(|e| e.ids.contains(&n.id));
             let mut note_ev = None;
@@ -445,10 +446,10 @@ impl MapView {
         (act, frame.response, menu)
     }
 
-    /// What can be done to card `i` from here: Ping, Ports and Trace (the
-    /// result shows under Results), Web, SSH and RDP when they're open, and
-    /// SNMP (its reading shows under the buttons). Wake, Copy and the rest
-    /// are in ⋯.
+    /// What can be done to card `i` from here: Ping, Port Check and
+    /// Traceroute (the result shows under Quick checks, right below), Web,
+    /// SSH and RDP when they're open, and SNMP (its reading shows below
+    /// that). Wake, Copy and the rest are in ⋯.
     fn card_actions(&self, ui: &mut Ui, i: usize, ev: &mut Option<PanelEv>) {
         let n = &self.map.nodes[i];
         let Some(ip) = n.ip else {
@@ -464,19 +465,23 @@ impl MapView {
         for (tool, tip) in [
             (
                 Tool::Ping,
-                "Ping it 4 times; the result shows under Results",
+                "Ping it 4 times; the result shows under Quick checks",
             ),
             (
                 Tool::Ports,
-                "Check its common ports; the result shows under Results",
+                "Check its common ports; the result shows under Quick checks",
             ),
             (
                 Tool::Trace,
-                "Trace the route to it; the result shows under Results",
+                "Trace the route to it; the result shows under Quick checks",
             ),
         ] {
             let running = self.runs.active(&n.id, tool);
-            let tip = if running { "Running: see Results" } else { tip };
+            let tip = if running {
+                "Running: see Quick checks"
+            } else {
+                tip
+            };
             acts.push((tool.name().to_string(), tip.into(), !running, Do::Run(tool)));
         }
         // Web only when a web port is known to be open.
@@ -625,7 +630,7 @@ fn grip(ui: &mut Ui, i: usize, id: &str) {
 
 impl MapView {
     /// Start a quick `tool` run on card `i`, its result in the card's
-    /// section of the panel: the panel's Ping, Ports and Trace, and the
+    /// Quick checks: the panel's Ping, Port Check and Traceroute, and the
     /// card menu's Test items.
     pub(super) fn run_card(&mut self, ctx: &egui::Context, i: usize, tool: Tool) {
         let n = &self.map.nodes[i];
@@ -682,7 +687,7 @@ pub(super) enum RunEv {
     Tab,
 }
 
-/// One run in a card's Results: the tool, its condensed line and buttons;
+/// One run in a card's Quick checks: the tool, its condensed line and buttons;
 /// opened, every reply, port or hop.
 pub(super) fn run_section(ui: &mut Ui, card: &str, r: &Run, busy: bool) -> Option<RunEv> {
     let mut out = None;
