@@ -1,5 +1,6 @@
 //! The site switcher: the chip beside the app's name, its menu (the sites,
-//! Site Bundle, new, rename, delete), the dialogs it opens, and the switch itself.
+//! the Claude Handoff and the Site report, new, rename, delete), the dialogs
+//! it opens, and the switch itself.
 //! See site.rs for what a site keeps.
 
 use crate::{App, VERSION, site, theme, widgets};
@@ -91,7 +92,15 @@ impl App {
         }
         let mut ask = None;
         let mut bundle = false;
+        let mut report = false;
         let current = site::current();
+        // New site… starts from what's open when Scratch holds this visit's
+        // work already (it was begun before a site was made); else empty.
+        let scratch_holds = current.is_none()
+            && (!self.notes.is_empty()
+                || !self.log.entries.is_empty()
+                || self.sweep.finished().is_some()
+                || !self.export.remembered_paths().is_empty());
         egui::Popup::menu(&chip)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
@@ -108,13 +117,16 @@ impl App {
                         parts.push(site::when(&s.opened));
                     }
                     if s.configs > 0 {
-                        parts.push(format!("{} config{}", s.configs, plural(s.configs)));
+                        parts.push(widgets::plural(s.configs, "config", "configs"));
                     }
                     if s.maps > 0 {
-                        parts.push(format!("{} saved map{}", s.maps, plural(s.maps)));
+                        parts.push(widgets::plural(s.maps, "saved map", "saved maps"));
                     }
                     if s.words > 0 {
-                        parts.push(format!("notes {} word{}", s.words, plural(s.words)));
+                        parts.push(format!(
+                            "notes {}",
+                            widgets::plural(s.words, "word", "words")
+                        ));
                     }
                     parts.retain(|p| !p.is_empty());
                     let mut job = egui::text::LayoutJob::default();
@@ -159,11 +171,19 @@ impl App {
                     bundle = true;
                     ui.close();
                 }
+                if ui
+                    .button("Site report…")
+                    .on_hover_text("This site's visit on one web page, for the client or the ticket")
+                    .clicked()
+                {
+                    report = true;
+                    ui.close();
+                }
                 ui.separator();
                 if ui.button("New site…").clicked() {
                     ask = Some(SiteAsk::New {
                         name: String::new(),
-                        carry: false,
+                        carry: scratch_holds,
                         err: None,
                     });
                     ui.close();
@@ -204,6 +224,9 @@ impl App {
         if bundle {
             self.bundle.open = true;
         }
+        if report {
+            self.report.open = true;
+        }
     }
 
     /// The dialog the switcher opened, if any.
@@ -212,6 +235,9 @@ impl App {
             return;
         }
         let busy = self.switch_busy();
+        // Runs going (not a read or a pick under way): they can be stopped
+        // from here, and the switch made once they've ended.
+        let runs = self.runs_block_switch().then(|| self.running_names());
         // Autosave is off and the notes changed: a switch would drop them.
         let unsaved_notes = self.notes.unsaved();
         let unsaved = self.map.unsaved();
@@ -224,11 +250,12 @@ impl App {
         };
         let mut done = None;
         let mut close = false;
+        let mut stop_then = None;
         let modal = egui::Modal::new(egui::Id::new("site_dialog")).show(ctx, |ui| {
             ui.set_max_width(480.0);
             match ask {
                 SiteAsk::Switch { to, name } => {
-                    ui.heading(format!("Open {name}?"));
+                    ui.strong(format!("Switch to {name}?"));
                     ui.add_space(4.0);
                     ui.columns(2, |c| {
                         c[0].strong(format!("{here} keeps"));
@@ -277,12 +304,41 @@ impl App {
                             format!("The notes have changes not saved. Save them in {here} first?"),
                         );
                     }
-                    if let Some(why) = busy {
-                        ui.colored_label(widgets::warn(), why);
+                    match (&runs, busy) {
+                        (Some(names), _) if !names.is_empty() => {
+                            widgets::warning(
+                                ui,
+                                &format!(
+                                    "{} running: stop {} to switch.",
+                                    crate::and_list(names),
+                                    if names.len() == 1 { "it" } else { "them" }
+                                ),
+                            );
+                        }
+                        (_, Some(why)) => {
+                            widgets::warning(ui, why);
+                        }
+                        _ => {}
                     }
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
-                        if unsaved_notes {
+                        if let Some(names) = runs.as_ref().filter(|n| !n.is_empty()) {
+                            let label = if names.len() == 1 {
+                                "Stop it and switch"
+                            } else {
+                                "Stop them and switch"
+                            };
+                            if ui
+                                .button(label)
+                                .on_hover_text(
+                                    "As each one's ■ Stop: what it found so far goes to Results, \
+                                     with this site. The switch follows once they've ended.",
+                                )
+                                .clicked()
+                            {
+                                stop_then = Some((to.clone(), unsaved_notes));
+                            }
+                        } else if unsaved_notes {
                             if ui
                                 .add_enabled(busy.is_none(), egui::Button::new("Save notes and switch"))
                                 .clicked()
@@ -307,7 +363,7 @@ impl App {
                     });
                 }
                 SiteAsk::New { name, carry, err } => {
-                    ui.heading("New site");
+                    ui.strong("New site");
                     ui.label("Name");
                     let r = widgets::line(
                         ui,
@@ -330,7 +386,7 @@ impl App {
                     ui.weak("Kept in your profile folder under sites: the notes (redacted), saved maps and card notes. Configs stay where they are; the site remembers their paths.");
                     widgets::error(ui, err);
                     if !*carry && let Some(why) = busy {
-                        ui.colored_label(widgets::warn(), format!("{why} Or start with what's open."));
+                        widgets::warning(ui, &format!("{why} Or start with what's open."));
                     }
                     if !*carry && unsaved_notes {
                         ui.weak(format!("The notes' changes not saved are saved in {here} first."));
@@ -350,7 +406,7 @@ impl App {
                     });
                 }
                 SiteAsk::Rename { name, err } => {
-                    ui.heading("Rename this site");
+                    ui.strong("Rename this site");
                     let r = widgets::line(ui, crate::input::Field::Text, name, 440.0, "Site name");
                     let enter = ui.input(|i| i.key_pressed(egui::Key::Enter))
                         && (r.has_focus() || r.lost_focus());
@@ -376,7 +432,7 @@ impl App {
                     });
                 }
                 SiteAsk::Delete { folder, name } => {
-                    ui.heading(format!("Delete {name}?"));
+                    ui.strong(format!("Delete {name}?"));
                     ui.label("Its notes, saved maps and card notes are deleted from this computer. The configs it opened stay where they are.");
                     ui.add_space(8.0);
                     ui.horizontal(|ui| {
@@ -407,6 +463,11 @@ impl App {
         if let Some((to, carry, save_notes)) = done {
             self.site_ask = None;
             self.switch_site(ctx, to, carry, save_notes);
+        }
+        if let Some((to, save_notes)) = stop_then {
+            self.site_ask = None;
+            crate::job::stop_all();
+            self.after_stop = Some(crate::AfterStop::Switch { to, save_notes });
         }
     }
 
@@ -493,13 +554,19 @@ impl App {
         widgets::toast(format!("{} is open", self.site_name), true);
     }
 
+    /// Whether it's runs (tools, a Full scan's checks, a listen for the
+    /// switch port) that keep a site switch waiting, not a read or a pick.
+    fn runs_block_switch(&self) -> bool {
+        self.any_running() || self.port.running_since().is_some()
+    }
+
     /// Why a site can't be switched now, if it can't: a switch would cut
     /// short a run, a config being read (dropping it from the site's list)
-    /// or a Site Bundle being written.
+    /// or a Claude Handoff being written.
     pub(crate) fn switch_busy(&self) -> Option<&'static str> {
         // Which port's listen too: it's logged when it ends. It isn't a
         // running test otherwise (it only listens, so Full scan can run).
-        if self.any_running() || self.port.running_since().is_some() {
+        if self.runs_block_switch() {
             Some("Stop the running tools first.")
         } else if self.export.is_running() {
             Some("Wait for Config Export to finish reading.")

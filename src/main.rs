@@ -237,6 +237,13 @@ struct App {
     remove_failed: Option<String>,
     /// The user answered it: close without asking again.
     close_anyway: bool,
+    /// Closing waits on "Stop the runs?" (something is running).
+    close_running: bool,
+    /// The user said close with runs going: not asked again.
+    close_with_runs: bool,
+    /// Runs were told to stop for a close or a site switch, which happens
+    /// once they've ended (and been logged).
+    after_stop: Option<AfterStop>,
     /// The open site's name, for the header ("Scratch": none).
     site_name: String,
     /// The sites, read when the switcher opens.
@@ -271,15 +278,19 @@ impl eframe::App for App {
         theme::set_moves(ui.ctx(), self.look.moves());
         // Before anything reads Esc: a window over the app takes it first.
         widgets::windows_take_esc(ui.ctx());
-        // Notes with autosave off, or a saved map, with changes not saved:
+        // Runs going: stop them (and keep them in Results) or not? Then
+        // notes with autosave off, or a saved map, with changes not saved:
         // ask before they're lost.
-        if ui.input(|i| i.viewport().close_requested())
-            && !self.close_anyway
-            && (self.notes.unsaved() || !self.map.unsaved().is_empty())
-        {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.close_asked = true;
+        if ui.input(|i| i.viewport().close_requested()) && !self.close_anyway {
+            if !self.close_with_runs && self.any_running() && !self.automated() {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.close_running = true;
+            } else if self.notes.unsaved() || !self.map.unsaved().is_empty() {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.close_asked = true;
+            }
         }
         self.tab_keys(ui);
         self.shots_step(ui.ctx());
@@ -316,6 +327,8 @@ impl eframe::App for App {
             self.look.manual_window = own;
             theme::save(&self.look);
         }
+        self.close_running_dialog(ui.ctx());
+        self.after_stop(ui.ctx());
         self.close_dialog(ui.ctx());
         self.remove_dialog(ui.ctx());
         self.site_dialog(ui.ctx());
@@ -437,6 +450,9 @@ impl App {
             remove_profile: true,
             remove_failed: None,
             close_anyway: false,
+            close_running: false,
+            close_with_runs: false,
+            after_stop: None,
             site_name: site::name(),
             sites: Vec::new(),
             site_ask: None,
@@ -715,6 +731,113 @@ impl App {
             ui.multiply_opacity(fade);
             self.tab_ui(ui)
         });
+    }
+
+    /// Closing while something runs: stop the runs and keep them in
+    /// Results (as each one's Stop would), close anyway, or don't close.
+    fn close_running_dialog(&mut self, ctx: &egui::Context) {
+        if !self.close_running {
+            return;
+        }
+        let names = self.running_names();
+        let keep = self.look.results_keep;
+        let mut choice = None;
+        let r = egui::Modal::new(egui::Id::new("close_running")).show(ctx, |ui| {
+            ui.set_max_width(400.0);
+            ui.strong(format!("{} still running", and_list(&names)));
+            ui.label(if keep {
+                "Stopped, each keeps what it found so far in Results, with this site. Closed \
+                 now, the runs under way are lost."
+            } else {
+                "Keep with site is off in Results: no run is kept once is-alive closes."
+            });
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let stop = if keep {
+                    "Stop and keep in Results"
+                } else {
+                    "Stop and close"
+                };
+                if ui.button(stop).clicked() {
+                    choice = Some(true);
+                }
+                if ui
+                    .button(egui::RichText::new("Close anyway").color(widgets::bad()))
+                    .clicked()
+                {
+                    choice = Some(false);
+                }
+                if ui.button("Cancel").clicked() {
+                    ui.close();
+                }
+            });
+        });
+        match choice {
+            Some(stop) => {
+                self.close_running = false;
+                if stop {
+                    job::stop_all();
+                    self.after_stop = Some(AfterStop::Close);
+                } else {
+                    self.close_with_runs = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+            None if r.should_close() => self.close_running = false,
+            None => {}
+        }
+    }
+
+    /// Once the runs stopped for a close or a site switch have ended and
+    /// been logged: close, or switch. Until then a small dialog says so.
+    fn after_stop(&mut self, ctx: &egui::Context) {
+        let Some(next) = &self.after_stop else {
+            return;
+        };
+        let ready = match next {
+            AfterStop::Close => !self.any_running() && self.port.running_since().is_none(),
+            AfterStop::Switch { .. } => self.switch_busy().is_none(),
+        };
+        if ready {
+            // This frame's ends are logged and kept before going on.
+            self.collect();
+            self.keep_results();
+            match self.after_stop.take() {
+                Some(AfterStop::Close) => {
+                    self.close_with_runs = true;
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+                Some(AfterStop::Switch { to, save_notes }) => {
+                    self.switch_site(ctx, to, false, save_notes);
+                }
+                None => {}
+            }
+            return;
+        }
+        let what = match next {
+            AfterStop::Close => "Stopping, then closing…",
+            AfterStop::Switch { .. } => "Stopping, then switching sites…",
+        };
+        let names = self.running_names();
+        let mut cancel = false;
+        egui::Modal::new(egui::Id::new("after_stop")).show(ctx, |ui| {
+            ui.set_max_width(360.0);
+            ui.horizontal(|ui| {
+                widgets::spinner(ui);
+                ui.strong(what);
+            });
+            if !names.is_empty() {
+                ui.weak(format!("Waiting for {} to end", and_list(&names)));
+            }
+            ui.add_space(6.0);
+            if ui.button("Cancel").clicked() {
+                cancel = true;
+            }
+        });
+        if cancel {
+            self.after_stop = None;
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(200));
     }
 
     /// The Site Bundle window, over everything when it's open.
@@ -1394,6 +1517,23 @@ impl App {
         }
     }
 
+    /// The names of what's running now, as the app shows them (not as
+    /// Results logs them: Lookup is DNS Lookup), for a dialog that waits on them.
+    pub(crate) fn running_names(&self) -> Vec<&'static str> {
+        let mut names: Vec<&'static str> = Vec::new();
+        for (tool, ..) in self.running() {
+            let name = if tool == "Lookup" {
+                nav::name_of(Tab::Dns)
+            } else {
+                tool
+            };
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names
+    }
+
     /// Runs still in progress, with their live output.
     fn running(&self) -> Vec<(&'static str, String, String)> {
         [
@@ -1455,6 +1595,24 @@ impl App {
         .filter_map(|(tool, since, out)| Some((tool, since?.to_owned(), out.unwrap_or_default())))
         .chain(tools::snmp::running_since().map(|(since, out)| (tools::snmp::TOOL, since, out)))
         .collect()
+    }
+}
+
+/// What a close or a site switch does once the runs it stopped have ended.
+pub(crate) enum AfterStop {
+    Close,
+    Switch {
+        to: Option<String>,
+        save_notes: bool,
+    },
+}
+
+/// "Ping", "Ping and Subnet Sweep", "Ping, Port Check and Subnet Sweep".
+pub(crate) fn and_list(names: &[&str]) -> String {
+    match names {
+        [] => String::new(),
+        [one] => (*one).to_string(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
     }
 }
 
