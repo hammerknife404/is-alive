@@ -8,4 +8,4 @@ The line under the toolbar says what the chosen resolver answers: **System** as 
 
 **CSV columns** (Results → Export → CSV): lookup, source, type, value (Compare notes as type `note`). See [[Results]].
 
-**Full scan** checks the site's own domain for split DNS by itself: its *Split DNS* row compares the domain, www, mail, autodiscover and its MX hosts between this network's DNS and a public resolver, and warns where the difference breaks something (a name missing inside, the bare domain pointing at the domain controllers, an old record in the internal zone).
+**Full scan** checks the site's own domain for split DNS by itself: its *Split DNS* row compares the domain, www, mail, autodiscover and its MX hosts between this network's DNS and a public resolver, and warns where the difference breaks something (a name missing inside, the bare domain pointing at the domain controllers, an old record in the internal zone). Compare all doesn't compare a private address's reverse name (`10.0.0.1` and the like) with public resolvers, which never know it; a note says so.

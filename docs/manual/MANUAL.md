@@ -775,6 +775,7 @@ Big websites behind CDNs (Google, Microsoft, Cloudflare) legitimately answer dif
 
 - **"does not exist (NXDOMAIN)"**: the name isn't registered or is misspelled. With **Authoritative**, it means the domain's own server says so (a name in no zone at all says *no DNS zone holds it* instead).
 - **System answers but public resolvers don't**: the name exists only inside (an Active Directory domain, a hosts file entry).
+- **A private address in Compare all** (`10.x`, `172.16–31.x`, `192.168.x`, `100.64–127.x`, link-local, loopback, IPv6 `fc00::/7` and `fe80::/10`): only this network's DNS can name it, and the internet's resolvers always say it doesn't exist, so Compare doesn't flag them as different; a note says so instead. On Linux, *System* naming the default gateway `_gateway` is systemd-resolved's own name for it, not an answer from a DNS server.
 - **Records differ between public resolvers**: a recent change still in caches. The **Authoritative** answer is the new truth; the others catch up as the TTL runs out.
 
 **CSV columns:** lookup, source, type, value (Compare's warnings as type `note`).

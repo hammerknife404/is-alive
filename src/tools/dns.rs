@@ -390,7 +390,13 @@ impl DnsTool {
                     sets.push((label, set));
                 }
             }
-            if compare {
+            if compare && local_only(&q) {
+                tx.send(Ev::Note(format!(
+                    "{q} is a private address: only this network's DNS can name it, and the \
+                     internet's resolvers always say it doesn't exist, so the answers aren't \
+                     compared"
+                )));
+            } else if compare {
                 for n in differences(&sets) {
                     tx.send(Ev::Note(n));
                 }
@@ -428,6 +434,30 @@ fn answer_set(rows: &[(String, String)], types: &[u16]) -> BTreeSet<String> {
         .filter(|(k, _)| names.contains(k))
         .map(|(k, v)| format!("{k} {v}"))
         .collect()
+}
+
+/// An address whose reverse name only this network can know: private,
+/// shared (CGNAT), loopback, link-local or IPv6 unique-local. The
+/// internet's resolvers answer NXDOMAIN for every one (RFC 6303), so
+/// comparing them with this network's DNS always "differs".
+fn local_only(q: &str) -> bool {
+    match q.trim().parse::<IpAddr>() {
+        Ok(IpAddr::V4(v)) => {
+            v.is_private()
+                || v.is_loopback()
+                || v.is_link_local()
+                || v.is_unspecified()
+                || (v.octets()[0] == 100 && v.octets()[1] & 0xC0 == 64)
+        }
+        Ok(IpAddr::V6(v)) => {
+            let first = v.segments()[0];
+            v.is_loopback()
+                || v.is_unspecified()
+                || first & 0xFE00 == 0xFC00
+                || first & 0xFFC0 == 0xFE80
+        }
+        Err(_) => false,
+    }
 }
 
 /// One note per source whose answer differs from the first source's.
@@ -669,6 +699,32 @@ mod tests {
             (&lc, comparable(&nx, &types).unwrap()),
         ]);
         assert_eq!(d.len(), 1, "a name missing outside is flagged");
+    }
+
+    #[test]
+    fn private_addresses_arent_compared_with_the_internet() {
+        for q in [
+            "10.0.0.1",
+            "192.168.1.1",
+            "172.16.5.4",
+            "100.64.0.1",
+            "169.254.1.1",
+            "127.0.0.1",
+            "fd00::1",
+            "fe80::1",
+            "::1",
+        ] {
+            assert!(local_only(q), "{q}");
+        }
+        for q in [
+            "203.0.113.25",
+            "1.1.1.1",
+            "100.128.0.1",
+            "2001:db8::1",
+            "example.com",
+        ] {
+            assert!(!local_only(q), "{q}");
+        }
     }
 
     #[test]
