@@ -55,7 +55,7 @@ const DNS_TEST_NAME: &str = "cloudflare.com";
 /// Shown in the window title, the status bar and the full scan's Host info entry,
 /// so a screenshot or pasted log always says which build produced it.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const FULL_SCAN_TIP: &str = "Full scan: ping the gateway and check its ports (not with Subnet Sweep's Mgmt ports Off), trace to the internet, test DNS, sweep the LAN, and check for a captive portal, whether HTTPS is inspected, this computer's clock, the path MTU, the Wi-Fi signal and how it's joined to a domain. Results opens to show them. (Speed Test runs from its own tab.)";
+const FULL_SCAN_TIP: &str = "Full scan: ping the gateway and check its ports (not with Subnet Sweep's Mgmt ports Off), trace to the internet, test DNS, sweep the LAN, and check for a captive portal, whether HTTPS is inspected, this computer's clock and the domain controllers', split DNS, the path MTU, the Wi-Fi signal and how it's joined to a domain. Results opens to show them. (Speed Test runs from its own tab.)";
 
 #[derive(PartialEq, Clone, Copy, Debug)]
 enum Tab {
