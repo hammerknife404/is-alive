@@ -16,11 +16,14 @@ pub enum Source {
     /// A named server ("time.windows.com", "DC01.corp.example.com").
     Server(String),
     /// Synchronized over NTP; the system didn't say to what.
+    // Ntp and NotSynced come from timedatectl: Linux only.
+    #[cfg_attr(windows, allow(dead_code))]
     Ntp,
     /// Its own clock: Windows' "Local CMOS Clock" or "Free-running System
     /// Clock". Nothing corrects it.
     Own,
     /// The system says it isn't synchronized.
+    #[cfg_attr(windows, allow(dead_code))]
     NotSynced,
 }
 
