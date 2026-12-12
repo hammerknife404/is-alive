@@ -1,5 +1,6 @@
 pub mod checks;
 pub mod clock;
+pub mod dctime;
 pub mod dnsq;
 pub mod dnssd;
 pub mod domain;
@@ -12,6 +13,7 @@ pub mod lldp;
 pub mod mac;
 pub mod names;
 pub mod netconf;
+pub mod ntp;
 pub mod pmtu;
 pub mod ports;
 pub mod snmp;

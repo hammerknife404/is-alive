@@ -7,7 +7,41 @@ use std::sync::OnceLock;
 
 struct Clock {
     zone: Option<String>,
-    source: Option<String>,
+    source: Option<Source>,
+}
+
+/// Where this computer's clock gets its time, as the system says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// A named server ("time.windows.com", "DC01.corp.example.com").
+    Server(String),
+    /// Synchronized over NTP; the system didn't say to what.
+    // Ntp and NotSynced come from timedatectl: Linux only.
+    #[cfg_attr(windows, allow(dead_code))]
+    Ntp,
+    /// Its own clock: Windows' "Local CMOS Clock" or "Free-running System
+    /// Clock". Nothing corrects it.
+    Own,
+    /// The system says it isn't synchronized.
+    #[cfg_attr(windows, allow(dead_code))]
+    NotSynced,
+}
+
+impl Source {
+    /// "synced to time.windows.com", for the notes' stamp.
+    pub fn text(&self) -> String {
+        match self {
+            Source::Server(n) => format!("synced to {n}"),
+            Source::Ntp => "synced (NTP)".into(),
+            Source::Own => "own clock, not synced".into(),
+            Source::NotSynced => "not synced".into(),
+        }
+    }
+
+    /// Nothing keeps it right.
+    pub fn free_running(&self) -> bool {
+        matches!(self, Source::Own | Source::NotSynced)
+    }
 }
 
 static CLOCK: OnceLock<Clock> = OnceLock::new();
@@ -23,7 +57,7 @@ pub fn warm() {
 }
 
 /// The time source this computer syncs to, once the lookup has finished.
-pub fn synced_to() -> Option<String> {
+pub fn synced_to() -> Option<Source> {
     CLOCK.get().and_then(|c| c.source.clone())
 }
 
@@ -35,8 +69,8 @@ pub fn stamp() -> String {
     if let Some(z) = clock.and_then(|c| c.zone.as_deref()) {
         about[0] += &format!(" {z}");
     }
-    match clock.map(|c| c.source.as_deref()) {
-        Some(Some(s)) => about.push(s.to_string()),
+    match clock.map(|c| c.source.as_ref()) {
+        Some(Some(s)) => about.push(s.text()),
         Some(None) => about.push("clock source unknown".into()),
         None => {}
     }
@@ -88,16 +122,15 @@ fn zone() -> Option<String> {
         .map(|z| super::sanitize(z.trim_start_matches(':')))
 }
 
-/// "synced to time.windows.com", "synced to DC01.contoso.local", or that
-/// it runs on its own clock.
+/// time.windows.com, DC01.contoso.local, or its own clock.
 #[cfg(windows)]
-fn source() -> Option<String> {
+fn source() -> Option<Source> {
     let s = run(system32("w32tm.exe"), &["/query", "/source"])?;
     Some(describe(&s))
 }
 
 #[cfg(not(windows))]
-fn source() -> Option<String> {
+fn source() -> Option<Source> {
     // chrony (Fedora, RHEL): the reference it's tracking.
     if let Some(t) = super::system_tool("chronyc").and_then(|p| run(p, &["-n", "-c", "tracking"])) {
         let name = t.split(',').nth(1).unwrap_or("").trim();
@@ -110,24 +143,26 @@ fn source() -> Option<String> {
     match run(p.clone(), &["show-timesync", "-p", "ServerName", "--value"]) {
         Some(s) => Some(describe(&s)),
         None => match run(p, &["show", "-p", "NTPSynchronized", "--value"])?.as_str() {
-            "yes" => Some("synced (NTP)".into()),
-            _ => Some("not synced".into()),
+            "yes" => Some(Source::Ntp),
+            _ => Some(Source::NotSynced),
         },
     }
 }
 
 /// A source name as tools print it ("time.windows.com,0x9", "Local CMOS
-/// Clock") in words.
-fn describe(raw: &str) -> String {
+/// Clock").
+fn describe(raw: &str) -> Source {
     let name = super::sanitize(raw.split(',').next().unwrap_or(raw).trim());
     let l = name.to_ascii_lowercase();
     if l.contains("cmos")
         || l.contains("free-running")
         || l.contains("local") && l.contains("clock")
     {
-        "own clock, not synced".into()
+        Source::Own
+    } else if l.contains("vm ic time") {
+        Source::Server("the Hyper-V host (VM IC Time Synchronization Provider)".into())
     } else {
-        format!("synced to {name}")
+        Source::Server(name)
     }
 }
 
@@ -138,17 +173,20 @@ mod tests {
     #[test]
     fn sources_in_words() {
         assert_eq!(
-            describe("time.windows.com,0x9"),
+            describe("time.windows.com,0x9").text(),
             "synced to time.windows.com"
         );
         assert_eq!(
-            describe("DC01.contoso.local"),
+            describe("DC01.contoso.local").text(),
             "synced to DC01.contoso.local"
         );
-        assert_eq!(describe("Local CMOS Clock"), "own clock, not synced");
-        assert_eq!(
-            describe("Free-running System Clock"),
-            "own clock, not synced"
+        assert_eq!(describe("Local CMOS Clock"), Source::Own);
+        assert_eq!(describe("Free-running System Clock"), Source::Own);
+        assert!(describe("Local CMOS Clock").free_running());
+        assert!(
+            describe("VM IC Time Synchronization Provider")
+                .text()
+                .contains("Hyper-V host")
         );
         let s = stamp();
         assert!(s.starts_with("**") && s.contains("(UTC"), "{s}");

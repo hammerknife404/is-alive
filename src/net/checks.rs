@@ -6,10 +6,11 @@
 //! minutes off; TLS and sign-in codes before that), and whether the way out
 //! is a VPN's.
 
-use super::{tls, web};
+use super::clock::Source;
+use super::{ntp, tls, web};
 use std::io;
-use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::net::{SocketAddr, ToSocketAddrs};
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
@@ -471,8 +472,6 @@ pub fn present(site: &str, timeout: Duration) -> Result<Seen, String> {
 
 /// Servers asked for the time, in turn.
 const NTP: [&str; 3] = ["time.cloudflare.com", "time.windows.com", "pool.ntp.org"];
-/// Seconds from 1900 (NTP's epoch) to 1970.
-const NTP_EPOCH: f64 = 2_208_988_800.0;
 
 /// How far this computer's clock is off (seconds, + fast), and how it
 /// was measured.
@@ -483,30 +482,34 @@ pub struct Offset {
 }
 
 /// The clock, judged from its offset (None: nothing could be asked) and
-/// where this computer says it syncs from.
-pub fn judge_clock(offset: Option<&Offset>, source: Option<&str>) -> Item {
+/// where this computer says it syncs from. A clock on its own (Local CMOS
+/// Clock, or not synced) is a warning even while it's right: nothing will
+/// keep it right.
+pub fn judge_clock(offset: Option<&Offset>, source: Option<&Source>) -> Item {
     let check = "Clock";
-    let synced = source
-        .map(|s| format!(" It syncs to {s}."))
-        .unwrap_or_default();
+    let synced = match source {
+        Some(Source::Server(n)) => format!(" It syncs to {n}."),
+        Some(Source::Ntp) => " It syncs over NTP.".into(),
+        Some(Source::Own) => " It runs on its own clock (Local CMOS Clock): nothing corrects \
+                               its drift. Point it at a time server (a domain member syncs \
+                               from its domain controllers: check w32tm /query /status)."
+            .into(),
+        Some(Source::NotSynced) => " The system says it isn't synchronized: nothing corrects \
+                                     its drift. Point it at a time server."
+            .into(),
+        None => String::new(),
+    };
+    let alone = source.is_some_and(Source::free_running);
     let Some(o) = offset else {
         return Item {
             check,
-            status: Status::Unknown,
+            status: if alone { Status::Warn } else { Status::Unknown },
             detail: format!(
                 "No time server or HTTPS site answered, so the clock couldn't be checked.{synced}"
             ),
         };
     };
     let off = o.secs.abs();
-    let way = if o.secs > 0.0 { "fast" } else { "slow" };
-    let size = if off < 1.0 {
-        "within a second".to_string()
-    } else if off < 120.0 {
-        format!("{off:.0} s {way}")
-    } else {
-        format!("{:.0} min {way}", off / 60.0)
-    };
     let (status, then) = if off <= 30.0 {
         (Status::Ok, "")
     } else if off <= 300.0 {
@@ -522,84 +525,50 @@ pub fn judge_clock(offset: Option<&Offset>, source: Option<&str>) -> Item {
              and TLS checks: fix the time source.",
         )
     };
+    let status = if alone && status == Status::Ok {
+        Status::Warn
+    } else {
+        status
+    };
     Item {
         check,
         status,
         detail: format!(
-            "This computer's clock is {size} (measured {}).{then}{synced}",
+            "This computer's clock is {} (measured {}).{then}{synced}",
+            how_far(o.secs),
             o.from
         ),
     }
 }
 
-/// Seconds since 1970 now.
-fn now() -> f64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs_f64())
-        .unwrap_or(0.0)
+/// "within a second", "95 s fast", "7 min slow": a clock's offset in words
+/// (positive: fast).
+pub fn how_far(secs: f64) -> String {
+    let off = secs.abs();
+    let way = if secs > 0.0 { "fast" } else { "slow" };
+    if off < 1.0 {
+        "within a second".to_string()
+    } else if off < 120.0 {
+        format!("{off:.0} s {way}")
+    } else {
+        format!("{:.0} min {way}", off / 60.0)
+    }
 }
 
-/// An NTP timestamp (bytes 0..8: seconds since 1900, then the fraction)
-/// as seconds since 1970. The seconds wrap on 7 Feb 2036: a value from
-/// the first half of the range is read as the next era (2036 on), since
-/// nothing this computer asks about is from before 1968.
-fn ntp_time(b: &[u8]) -> f64 {
-    let mut s = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as f64;
-    if s < 2_147_483_648.0 {
-        s += 4_294_967_296.0;
-    }
-    let f = u32::from_be_bytes([b[4], b[5], b[6], b[7]]) as f64 / 4_294_967_296.0;
-    s + f - NTP_EPOCH
+/// A public server's answer as a reference: only a synchronized server's
+/// time counts. One on its own clock, unsynchronized or refusing has no
+/// time worth comparing against.
+fn reference(r: &ntp::Reply) -> Option<f64> {
+    (r.health() == ntp::Health::Synced).then_some(r.offset)?
 }
 
-/// The offset from a server's reply to a request carrying `origin` in its
-/// transmit timestamp, sent at `t1` and read at `t4` (seconds since 1970),
-/// positive when this computer is fast. A reply that doesn't echo `origin`
-/// isn't an answer to this request; a server that says it isn't
-/// synchronized (leap indicator 3, stratum 16 or more) has no time worth
-/// comparing.
-pub fn sntp_offset(reply: &[u8], origin: &[u8; 8], t1: f64, t4: f64) -> Option<f64> {
-    if reply.len() < 48 || reply[0] & 0x07 != 4 || reply[1] == 0 {
-        // Not a server's answer, or a "kiss of death" (stratum 0).
-        return None;
-    }
-    if reply[0] >> 6 == 3 || reply[1] >= 16 || reply[24..32] != origin[..] {
-        return None;
-    }
-    let t2 = ntp_time(&reply[32..40]);
-    let t3 = ntp_time(&reply[40..48]);
-    // Theirs minus ours, so negative when ours is ahead: flip it.
-    Some(-(((t2 - t1) + (t3 - t4)) / 2.0))
-}
-
-/// Ask one NTP server (SNTP, one packet each way).
+/// Ask one public NTP server.
 fn sntp(server: &str, timeout: Duration) -> io::Result<f64> {
     let addr = (server, 123)
         .to_socket_addrs()?
         .find(SocketAddr::is_ipv4)
         .ok_or_else(|| io::Error::other("no IPv4 address"))?;
-    let sock = UdpSocket::bind("0.0.0.0:0")?;
-    // Connected: datagrams from anywhere else are dropped by the system.
-    sock.connect(addr)?;
-    sock.set_read_timeout(Some(timeout))?;
-    let mut req = [0u8; 48];
-    req[0] = 0x23; // version 4, client
-    // A transmit timestamp no one else can guess, echoed back by the server
-    // as its originate timestamp (RFC 4330 §5).
-    let origin = {
-        use std::hash::{BuildHasher, Hasher};
-        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-        h.write_u64(now().to_bits());
-        h.finish().to_be_bytes()
-    };
-    req[40..48].copy_from_slice(&origin);
-    let t1 = now();
-    sock.send(&req)?;
-    let mut buf = [0u8; 68];
-    let n = sock.recv(&mut buf)?;
-    let t4 = now();
-    sntp_offset(&buf[..n], &origin, t1, t4)
+    reference(&ntp::query(addr, timeout)?)
         .ok_or_else(|| io::Error::other("not an answer from a synchronized NTP server"))
 }
 
@@ -622,11 +591,11 @@ pub fn offset(timeout: Duration) -> Option<Offset> {
             continue;
         };
         let Some(addr) = addr else { continue };
-        let t0 = now();
+        let t0 = ntp::now();
         let Ok(page) = web::get(addr, site, true, "/", timeout) else {
             continue;
         };
-        let t1 = now();
+        let t1 = ntp::now();
         let Some(date) = page
             .date
             .as_deref()
@@ -890,10 +859,14 @@ mod tests {
             secs,
             from: "against time.example".into(),
         };
-        let r = judge_clock(Some(&at(0.4)), Some("time.windows.com"));
+        let server = Source::Server("time.windows.com".into());
+        let r = judge_clock(Some(&at(0.4)), Some(&server));
         assert_eq!(r.status, Status::Ok);
         assert!(
-            r.detail.contains("within a second") && r.detail.contains("syncs to time.windows.com")
+            r.detail.contains("within a second")
+                && r.detail.ends_with(" It syncs to time.windows.com."),
+            "{}",
+            r.detail
         );
         assert_eq!(judge_clock(Some(&at(-12.0)), None).status, Status::Ok);
         let r = judge_clock(Some(&at(95.0)), None);
@@ -903,6 +876,24 @@ mod tests {
         assert_eq!(r.status, Status::Fail);
         assert!(r.detail.contains("7 min slow") && r.detail.contains("Kerberos"));
         assert_eq!(judge_clock(None, None).status, Status::Unknown);
+        // On its own clock: a warning while it's still right, and the
+        // offset still decides past that.
+        let r = judge_clock(Some(&at(3.0)), Some(&Source::Own));
+        assert_eq!(r.status, Status::Warn);
+        assert!(r.detail.contains("Local CMOS Clock"), "{}", r.detail);
+        assert!(!r.detail.contains("syncs to"), "{}", r.detail);
+        assert_eq!(
+            judge_clock(Some(&at(-420.0)), Some(&Source::Own)).status,
+            Status::Fail
+        );
+        assert_eq!(
+            judge_clock(None, Some(&Source::NotSynced)).status,
+            Status::Warn
+        );
+        assert_eq!(
+            judge_clock(Some(&at(0.2)), Some(&Source::Ntp)).status,
+            Status::Ok
+        );
     }
 
     /// Against the real internet: what this network does to HTTPS, and how
@@ -922,65 +913,15 @@ mod tests {
         println!("{:#?}", judge_clock(off.as_ref(), None));
     }
 
-    /// A server 2 s ahead of us, answering at once.
     #[test]
-    fn hostile_ntp_replies_never_panic() {
-        let mut good = vec![0x24, 1, 0, 0xec];
-        good.extend(std::iter::repeat_n(0x5a, 44));
-        crate::hostile::each(&good, |r| {
-            let _ = sntp_offset(r, &[0; 8], 1_800_000_000.0, 1_800_000_000.1);
-        });
-    }
-
-    #[test]
-    fn an_ntp_reply_gives_the_offset() {
-        let ts = |t: f64| {
-            let n = t + NTP_EPOCH;
-            let s = n.trunc() as u32;
-            let f = ((n.fract()) * 4_294_967_296.0) as u32;
-            let mut b = s.to_be_bytes().to_vec();
-            b.extend(f.to_be_bytes());
-            b
-        };
-        let t1 = 1_800_000_000.0;
-        let t4 = t1 + 0.1;
-        let origin = [7, 1, 2, 3, 4, 5, 6, 8];
-        let mut reply = vec![0u8; 48];
-        reply[0] = 0x24; // version 4, server
-        reply[1] = 2; // stratum
-        reply[24..32].copy_from_slice(&origin);
-        reply[32..40].copy_from_slice(&ts(t1 + 2.05));
-        reply[40..48].copy_from_slice(&ts(t1 + 2.05));
-        let o = sntp_offset(&reply, &origin, t1, t4).unwrap();
-        assert!((o + 2.0).abs() < 0.01, "{o}: this computer is 2 s slow");
-        // Not this request's answer: someone else's, or a guess.
-        assert_eq!(sntp_offset(&reply, &[0; 8], t1, t4), None);
-        // Unsynchronized: leap indicator 3, or stratum 16.
-        let mut unsynced = reply.clone();
-        unsynced[0] |= 0xC0;
-        assert_eq!(sntp_offset(&unsynced, &origin, t1, t4), None);
-        unsynced = reply.clone();
-        unsynced[1] = 16;
-        assert_eq!(sntp_offset(&unsynced, &origin, t1, t4), None);
-        reply[1] = 0;
-        assert_eq!(sntp_offset(&reply, &origin, t1, t4), None, "kiss of death");
-        assert_eq!(sntp_offset(&reply[..20], &origin, t1, t4), None);
-    }
-
-    /// Past 7 Feb 2036 NTP's seconds wrap to 0: read as the next era, not
-    /// 136 years back.
-    #[test]
-    fn ntp_time_after_2036() {
-        // 2040-01-01 00:00:00 UTC, as NTP sends it (seconds wrapped).
-        let unix = 2_208_988_800.0_f64;
-        let ntp_secs = ((unix + NTP_EPOCH) as u64 % (1u64 << 32)) as u32;
-        let mut b = ntp_secs.to_be_bytes().to_vec();
-        b.extend([0; 4]);
-        assert_eq!(ntp_time(&b), unix);
-        // And today's stays today's.
-        let now = 1_800_000_000.0_f64;
-        let mut b = ((now + NTP_EPOCH) as u32).to_be_bytes().to_vec();
-        b.extend([0; 4]);
-        assert_eq!(ntp_time(&b), now);
+    fn only_a_synchronized_server_is_a_reference() {
+        use ntp::tests::reply;
+        let (o, t1) = ([7, 1, 2, 3, 4, 5, 6, 8], 1_800_000_000.0);
+        let got = |r: Vec<u8>| reference(&ntp::parse(&r, &o, t1, t1 + 0.1).unwrap());
+        let off = got(reply(&o, t1, 2.0, 2, &[192, 0, 2, 1])).unwrap();
+        assert!((off + 2.0).abs() < 0.01, "{off}: this computer is 2 s slow");
+        assert_eq!(got(reply(&o, t1, 2.0, 1, b"LOCL")), None, "its own clock");
+        assert_eq!(got(reply(&o, t1, 2.0, 16, &[0; 4])), None, "unsynchronized");
+        assert_eq!(got(reply(&o, t1, 2.0, 0, b"RATE")), None, "kiss of death");
     }
 }

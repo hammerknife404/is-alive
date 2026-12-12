@@ -3,7 +3,8 @@
 //! whether more than one adapter has a default gateway (wired and Wi-Fi to
 //! different ones: a way round the firewall), whether a VPN is up and the
 //! internet goes through it (then the rest measures the VPN, not the site),
-//! whether this computer's clock is right, the path MTU to the internet,
+//! whether this computer's clock is right and so are the domain
+//! controllers' (where DNS lists some), the path MTU to the internet,
 //! and a Wi-Fi snapshot with the access points nearby when the way out is
 //! Wi-Fi. No tab of its own: the run is logged to Results like the others.
 //!
@@ -14,7 +15,8 @@
 use crate::job::{Job, pump};
 use crate::log::{self, Table};
 use crate::net::checks::{self, Item, Portal, Status};
-use crate::net::{netconf, pmtu, wifi};
+use crate::net::hostinfo::HostInfo;
+use crate::net::{dctime, dnsq, netconf, pmtu, wifi};
 use eframe::egui;
 use std::time::Duration;
 
@@ -43,6 +45,8 @@ struct Scanned {
 
 /// How long each site or time server gets.
 const WAIT: Duration = Duration::from_secs(4);
+/// How long each domain controller gets, per try (two tries): on the LAN.
+const DC_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
 pub struct NetCheck {
@@ -98,9 +102,24 @@ impl NetCheck {
                     .as_ref()
                     .filter(|a| a.wifi)
                     .map(|a| s.spawn(move || (wifi::snapshot(a), wifi::nearby(a, false))));
+                // The domain's controllers, found through DNS and asked
+                // their time alongside the public servers.
+                let local = HostInfo::local();
+                let (lan, logged_on) = (local.lan, local.domain.clone());
+                let dcs = s.spawn(move || {
+                    let suffix = lan.and_then(|(ip, _)| netconf::read(ip).suffix);
+                    let ds = dctime::domains(logged_on.as_deref(), suffix.as_deref());
+                    dctime::look(&ds, &dnsq::system_servers(), DC_WAIT)
+                });
                 let off = checks::offset(WAIT);
                 let source = crate::net::clock::synced_to();
-                tx.send(checks::judge_clock(off.as_ref(), source.as_deref()));
+                tx.send(checks::judge_clock(off.as_ref(), source.as_ref()));
+                if let Ok(l) = dcs.join()
+                    && let Some(item) =
+                        dctime::judge(&l, local.domain.as_deref(), off.as_ref(), local.gateway)
+                {
+                    tx.send(item);
+                }
                 let vpn = route.as_ref().filter(|a| a.vpn).map(|a| a.name.as_str());
                 if let Ok((base, sizes)) = mtu.join() {
                     tx.send(pmtu::judge(pmtu::INTERNET, &base, &sizes, vpn));

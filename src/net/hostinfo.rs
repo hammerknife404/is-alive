@@ -169,7 +169,7 @@ fn computer_name() -> Option<String> {
 
 /// The AD domain Windows was logged on to, if any. A workgroup machine has
 /// none (USERDOMAIN is then just the computer name, so it isn't used).
-fn domain() -> Option<String> {
+pub fn domain() -> Option<String> {
     std::env::var("USERDNSDOMAIN")
         .ok()
         .map(|d| super::sanitize(d.trim()))
