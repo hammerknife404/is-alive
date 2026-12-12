@@ -230,6 +230,18 @@ pub fn feeds_of(dcs: &[Dc]) -> Vec<Ipv4Addr> {
     v
 }
 
+/// The DCs' addresses, where any were found.
+pub fn ips(l: &Looked) -> Vec<Ipv4Addr> {
+    match l {
+        Looked::Found(f) => f
+            .dcs
+            .iter()
+            .filter_map(|d| Some(d.at.as_ref()?.ip))
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// "dc01" from "dc01.corp.example.com".
 fn short(name: &str) -> &str {
     name.split('.').next().unwrap_or(name)

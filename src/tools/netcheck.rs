@@ -4,7 +4,8 @@
 //! different ones: a way round the firewall), whether a VPN is up and the
 //! internet goes through it (then the rest measures the VPN, not the site),
 //! whether this computer's clock is right and so are the domain
-//! controllers' (where DNS lists some), the path MTU to the internet,
+//! controllers' (where DNS lists some), whether the site's public names
+//! resolve differently inside (split DNS), the path MTU to the internet,
 //! and a Wi-Fi snapshot with the access points nearby when the way out is
 //! Wi-Fi. No tab of its own: the run is logged to Results like the others.
 //!
@@ -16,8 +17,9 @@ use crate::job::{Job, pump};
 use crate::log::{self, Table};
 use crate::net::checks::{self, Item, Portal, Status};
 use crate::net::hostinfo::HostInfo;
-use crate::net::{dctime, dnsq, netconf, pmtu, wifi};
+use crate::net::{dctime, dnsq, netconf, pmtu, splitdns, wifi};
 use eframe::egui;
+use std::net::IpAddr;
 use std::time::Duration;
 
 /// Results table columns.
@@ -45,7 +47,8 @@ struct Scanned {
 
 /// How long each site or time server gets.
 const WAIT: Duration = Duration::from_secs(4);
-/// How long each domain controller gets, per try (two tries): on the LAN.
+/// How long each domain controller or DNS query gets, per try (two
+/// tries).
 const DC_WAIT: Duration = Duration::from_secs(2);
 
 #[derive(Default)]
@@ -106,19 +109,41 @@ impl NetCheck {
                 // their time alongside the public servers.
                 let local = HostInfo::local();
                 let (lan, logged_on) = (local.lan, local.domain.clone());
-                let dcs = s.spawn(move || {
-                    let suffix = lan.and_then(|(ip, _)| netconf::read(ip).suffix);
+                let dns = s.spawn(move || {
+                    let conf = lan.map(|(ip, _)| netconf::read(ip));
+                    let suffix = conf.as_ref().and_then(|c| c.suffix.clone());
                     let ds = dctime::domains(logged_on.as_deref(), suffix.as_deref());
-                    dctime::look(&ds, &dnsq::system_servers(), DC_WAIT)
+                    // The adapter's own DNS servers: a local stub (systemd-
+                    // resolved's 127.0.0.53) hides whether an answer came
+                    // from a zone of the server's own.
+                    let mut inside: Vec<IpAddr> = conf
+                        .map(|c| c.dns)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|ip| !ip.is_loopback())
+                        .collect();
+                    if inside.is_empty() {
+                        inside = dnsq::system_servers();
+                    }
+                    std::thread::scope(|s| {
+                        let split = s.spawn(|| splitdns::look(&ds, &inside, DC_WAIT));
+                        let dcs = dctime::look(&ds, &dnsq::system_servers(), DC_WAIT);
+                        (dcs, split.join().ok())
+                    })
                 });
                 let off = checks::offset(WAIT);
                 let source = crate::net::clock::synced_to();
                 tx.send(checks::judge_clock(off.as_ref(), source.as_ref()));
-                if let Ok(l) = dcs.join()
-                    && let Some(item) =
-                        dctime::judge(&l, local.domain.as_deref(), off.as_ref(), local.gateway)
-                {
-                    tx.send(item);
+                if let Ok((dcs, split)) = dns.join() {
+                    if let Some(item) =
+                        dctime::judge(&dcs, local.domain.as_deref(), off.as_ref(), local.gateway)
+                    {
+                        tx.send(item);
+                    }
+                    if let Some(item) = split.and_then(|o| splitdns::judge(&o, &dctime::ips(&dcs)))
+                    {
+                        tx.send(item);
+                    }
                 }
                 let vpn = route.as_ref().filter(|a| a.vpn).map(|a| a.name.as_str());
                 if let Ok((base, sizes)) = mtu.join() {
@@ -284,6 +309,93 @@ pub fn gateway_ports(gateway: Option<&str>, off: bool) -> Option<GatewayPorts> {
     }))
 }
 
+/// A domain whose PDC emulator runs on its own clock, 6 minutes slow, for
+/// the scene tour: fictional names, documentation addresses.
+fn dc_sample() -> Item {
+    use crate::net::ntp::Reply;
+    let at = |last: u8, stratum: u8, refid: [u8; 4], offset: f64| {
+        Some(dctime::Probe {
+            ip: std::net::Ipv4Addr::new(192, 0, 2, last),
+            got: Ok(Reply {
+                leap: 0,
+                stratum,
+                refid,
+                offset: Some(offset),
+            }),
+        })
+    };
+    let found = dctime::Looked::Found(dctime::Found {
+        domain: "corp.example.com".into(),
+        listed: 2,
+        dcs: vec![
+            dctime::Dc {
+                name: "dc01.corp.example.com".into(),
+                pdc: true,
+                at: at(10, 1, *b"LOCL", 360.0),
+            },
+            dctime::Dc {
+                name: "dc02.corp.example.com".into(),
+                pdc: false,
+                at: at(11, 2, [192, 0, 2, 10], 359.5),
+            },
+        ],
+        feeds: Vec::new(),
+    });
+    let me = checks::Offset {
+        secs: 0.3,
+        from: "against time.cloudflare.com".into(),
+    };
+    dctime::judge(&found, None, Some(&me), None).expect("a row")
+}
+
+/// An AD domain named after the public one, hiding www inside, for the
+/// scene tour.
+fn split_sample() -> Item {
+    let seen = |addrs: &[[u8; 4]], aa: bool| {
+        Ok(splitdns::Seen {
+            addrs: addrs.iter().map(|&a| a.into()).collect(),
+            aa,
+        })
+    };
+    let pair = |name: &str, inside, outside| splitdns::Pair {
+        name: name.into(),
+        inside,
+        outside,
+    };
+    let o = splitdns::Outcome::Looked(splitdns::Looked {
+        zone: "example.com".into(),
+        inside: "192.0.2.10".parse().expect("an address"),
+        public: std::net::Ipv4Addr::new(1, 1, 1, 1),
+        pairs: vec![
+            pair(
+                "example.com",
+                seen(&[[192, 0, 2, 10], [192, 0, 2, 11]], true),
+                seen(&[[203, 0, 113, 25]], false),
+            ),
+            pair(
+                "www.example.com",
+                seen(&[], true),
+                seen(&[[203, 0, 113, 25]], false),
+            ),
+            pair(
+                "mail.example.com",
+                seen(&[[10, 0, 0, 20]], true),
+                seen(&[[203, 0, 113, 30]], false),
+            ),
+            pair(
+                "autodiscover.example.com",
+                seen(&[[203, 0, 113, 30]], true),
+                seen(&[[203, 0, 113, 30]], false),
+            ),
+        ],
+    });
+    let dcs = [
+        std::net::Ipv4Addr::new(192, 0, 2, 10),
+        std::net::Ipv4Addr::new(192, 0, 2, 11),
+    ];
+    splitdns::judge(&o, &dcs).expect("a row")
+}
+
 /// A made-up run on Wi-Fi for the scene tour, through the real verdicts:
 /// fictional names, documentation MACs.
 pub fn sample_for_shots() -> (String, String, Option<Table>) {
@@ -343,6 +455,8 @@ pub fn sample_for_shots() -> (String, String, Option<Table>) {
                     networks: vec![("10.20.0.0".parse().expect("an address"), 16)],
                 }],
             ),
+            dc_sample(),
+            split_sample(),
             pmtu::judge(pmtu::INTERNET, &pmtu::Probe::Through, &sizes, None),
             wifi::judge(&wifi::Wifi::Connected(here.clone()), "Wi-Fi"),
             wifi::judge_nearby(&near, Some(&here)),
