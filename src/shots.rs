@@ -339,6 +339,13 @@ const SCENES: &[Scene] = &[
         |a, ctx| a.dns.run(ctx, "example.com"),
         |a| over(a.dns.is_running(), a.dns.error()),
     ),
+    // Resolver set to Server, its box beside it holding a documentation address.
+    scene(
+        "dns-lookup-server",
+        Tab::Dns,
+        |a, ctx| a.dns.run_server(ctx, "example.com", "192.0.2.53"),
+        |a| over(a.dns.is_running(), a.dns.error()),
+    ),
     scene(
         "advanced",
         Tab::Advanced,

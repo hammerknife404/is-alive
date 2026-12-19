@@ -20,6 +20,9 @@ enum Source {
     Public(&'static str, &'static str),
     /// The zone's own nameserver: what the domain publishes, before caching.
     Authoritative,
+    /// A DNS server typed in the box beside Resolver (a DC, the firewall),
+    /// as `nslookup name server` asks it.
+    Server,
     /// Every source side by side, to spot split DNS or stale caches.
     Compare,
 }
@@ -30,6 +33,7 @@ const SOURCES: &[Source] = &[
     Source::Public("Google", "8.8.8.8"),
     Source::Public("Quad9", "9.9.9.9"),
     Source::Authoritative,
+    Source::Server,
     Source::Compare,
 ];
 
@@ -39,6 +43,7 @@ impl Source {
             Source::System => "System".into(),
             Source::Public(n, ip) => format!("{n} {ip}"),
             Source::Authoritative => "Authoritative".into(),
+            Source::Server => "Server".into(),
             Source::Compare => "Compare all".into(),
         }
     }
@@ -70,6 +75,8 @@ pub struct DnsTool {
     query: String,
     rtype: &'static str,
     source: Source,
+    /// The DNS server for Source::Server, as typed.
+    server: String,
     job: Option<Job<Ev>>,
     run_started: Option<String>,
     /// Query, type and source of the last run, for the report header.
@@ -90,6 +97,7 @@ impl Default for DnsTool {
             query: String::new(),
             rtype: ADDRS,
             source: Source::System,
+            server: String::new(),
             job: None,
             run_started: None,
             ran: String::new(),
@@ -163,6 +171,23 @@ impl DnsTool {
                         ui.selectable_value(&mut self.source, *s, s.label());
                     }
                 });
+            // The server box shows for Server, and for Compare, which
+            // adds the server when one is typed.
+            if matches!(self.source, Source::Server | Source::Compare) {
+                let hint = if self.source == Source::Server {
+                    "192.0.2.53 or dc01"
+                } else {
+                    "and a server (optional)"
+                };
+                let r = widgets::line(ui, Field::Resolver, &mut self.server, 150.0, hint)
+                    .on_hover_text(
+                        "A DNS server's address, with :port if it isn't 53, or its name \
+                         (looked up through this computer's own DNS)",
+                    );
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !running {
+                    self.start(ui.ctx());
+                }
+            }
         });
         widgets::toolbar_note(
             ui,
@@ -175,6 +200,9 @@ impl DnsTool {
                     "Compare: asks every resolver and the authoritative server, and flags answers that differ (split DNS, stale cache)."
                 }
                 Source::Public(..) => "Asks this public resolver directly: what the internet sees.",
+                Source::Server => {
+                    "Server: asks the DNS server you type, directly (a domain controller, the firewall, the ISP's), as nslookup does."
+                }
             },
         );
         widgets::error(ui, &self.err);
@@ -301,6 +329,15 @@ impl DnsTool {
         self.start(ctx);
     }
 
+    /// Start a run against one DNS server (the scene tour).
+    pub fn run_server(&mut self, ctx: &egui::Context, query: &str, server: &str) {
+        self.query = query.into();
+        self.rtype = ADDRS;
+        self.source = Source::Server;
+        self.server = server.into();
+        self.start(ctx);
+    }
+
     pub fn is_running(&self) -> bool {
         self.job.is_some()
     }
@@ -340,6 +377,17 @@ impl DnsTool {
                 .collect()
         };
         let source = self.source;
+        let server = match (source, self.server.trim()) {
+            (Source::Server, "") => {
+                return self.err =
+                    Some("type a DNS server's address or name in the box beside Resolver".into());
+            }
+            (Source::Server | Source::Compare, s) if !s.is_empty() => match server_spec(s) {
+                Ok(spec) => Some(spec),
+                Err(e) => return self.err = Some(e),
+            },
+            _ => None,
+        };
         let what: Vec<String> = types.iter().map(|&t| dnsq::type_name(t)).collect();
         let what = what.join("/");
         let shown = if types == [dnsq::PTR] {
@@ -347,13 +395,22 @@ impl DnsTool {
         } else {
             self.rtype
         };
-        self.ran = format!("{q} ({shown}) via {}", source.label());
-        self.ran_shown = Some((q.clone(), format!("{shown} via {}", source.label())));
+        let via = match (&server, source) {
+            (Some(s), Source::Server) => format!("Server {}", s.shown()),
+            (Some(s), _) => format!("{} and {}", source.label(), s.shown()),
+            _ => source.label(),
+        };
+        self.ran = format!("{q} ({shown}) via {via}");
+        self.ran_shown = Some((q.clone(), format!("{shown} via {via}")));
         self.run_started = Some(log::now());
         self.job = Some(Job::spawn(ctx, move |tx| {
             let t0 = Instant::now();
             let sources: Vec<Source> = if source == Source::Compare {
-                SOURCES[..SOURCES.len() - 1].to_vec()
+                SOURCES[..SOURCES.len() - 1]
+                    .iter()
+                    .copied()
+                    .filter(|&s| s != Source::Server || server.is_some())
+                    .collect()
             } else {
                 vec![source]
             };
@@ -361,8 +418,8 @@ impl DnsTool {
                 let hs: Vec<_> = sources
                     .iter()
                     .map(|&src| {
-                        let (q, types) = (&q, &types);
-                        s.spawn(move || lookup(src, q, types))
+                        let (q, types, server) = (&q, &types, &server);
+                        s.spawn(move || lookup(src, q, types, server.as_ref()))
                     })
                     .collect();
                 hs.into_iter().filter_map(|h| h.join().ok()).collect()
@@ -476,8 +533,68 @@ fn differences(sets: &[(&String, BTreeSet<String>)]) -> Vec<String> {
         .collect()
 }
 
+/// The DNS server typed for Source::Server.
+#[derive(Clone, Debug, PartialEq)]
+enum ServerSpec {
+    Addr(SocketAddr),
+    /// A name, looked up through this computer's own DNS when the run starts.
+    Name(String, u16),
+}
+
+impl ServerSpec {
+    /// As the status row and report name it: the port only when it isn't 53.
+    fn shown(&self) -> String {
+        match self {
+            ServerSpec::Addr(a) if a.port() == 53 => a.ip().to_string(),
+            ServerSpec::Addr(a) => a.to_string(),
+            ServerSpec::Name(n, 53) => n.clone(),
+            ServerSpec::Name(n, p) => format!("{n}:{p}"),
+        }
+    }
+}
+
+/// What's typed in the server box: an address (`192.0.2.53`,
+/// `192.0.2.53:5353`, `[2001:db8::53]:53`) or a name, with an optional port.
+fn server_spec(s: &str) -> Result<ServerSpec, String> {
+    let s = s.trim();
+    let bad = |why: String| format!("the DNS server should be an address or a name: {why}");
+    let t = crate::input::host(s).map_err(bad)?;
+    let port = t.port.unwrap_or(53);
+    if port == 0 {
+        return Err(bad("port 0 isn't a port".into()));
+    }
+    if let Ok(ip) = t.host.parse::<IpAddr>() {
+        return Ok(ServerSpec::Addr(SocketAddr::new(ip, port)));
+    }
+    // All digits and dots is a mistyped address, not a name.
+    if t.host.chars().all(|c| c.is_ascii_digit() || c == '.') {
+        return Err(bad(format!("'{}' isn't an IP address", t.host)));
+    }
+    Ok(ServerSpec::Name(t.host, port))
+}
+
+/// The server's address and its label, looking a name up first (IPv4
+/// first, as a DNS server is usually reached by it).
+fn server_addr(spec: &ServerSpec) -> Result<(String, SocketAddr), (String, String)> {
+    match spec {
+        ServerSpec::Addr(a) => Ok((format!("Server {}", spec.shown()), *a)),
+        ServerSpec::Name(n, port) => {
+            let label = format!("Server {}", spec.shown());
+            match net::lookup_all(n).ok().and_then(|v| v.first().copied()) {
+                Some(ip) => Ok((format!("{label} ({ip})"), SocketAddr::new(ip, *port))),
+                None => Err((
+                    label,
+                    format!(
+                        "couldn't find the DNS server {n}: this computer's DNS has no address for it"
+                    ),
+                )),
+            }
+        }
+    }
+}
+
 /// Query one source. Returns its display label and (type, value) rows.
-fn lookup(src: Source, q: &str, types: &[u16]) -> (String, Rows) {
+fn lookup(src: Source, q: &str, types: &[u16], server: Option<&ServerSpec>) -> (String, Rows) {
     match src {
         // The OS resolver answers addresses and reverse lookups of an IP; a
         // PTR query for a name (x.in-addr.arpa) goes to the DNS server.
@@ -504,6 +621,11 @@ fn lookup(src: Source, q: &str, types: &[u16]) -> (String, Rows) {
         Source::Authoritative => match authoritative(q) {
             Ok((ns, c)) => (format!("Auth {ns}"), direct(c, q, types)),
             Err(e) => ("Authoritative".into(), Err(e)),
+        },
+        Source::Server => match server.map(server_addr) {
+            Some(Ok((label, addr))) => (label, direct(dnsq::Client::new(addr), q, types)),
+            Some(Err((label, e))) => (label, Err(e)),
+            None => ("Server".into(), Err("no DNS server typed".into())),
         },
         Source::Compare => unreachable!("Compare is expanded into its sources"),
     }
@@ -654,6 +776,31 @@ fn no_zone(zone: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_the_server_box() {
+        let addr = |s: &str| ServerSpec::Addr(s.parse().unwrap());
+        assert_eq!(server_spec("192.0.2.53"), Ok(addr("192.0.2.53:53")));
+        assert_eq!(
+            server_spec(" 192.0.2.53:5353 "),
+            Ok(addr("192.0.2.53:5353"))
+        );
+        assert_eq!(server_spec("2001:db8::53"), Ok(addr("[2001:db8::53]:53")));
+        assert_eq!(
+            server_spec("[2001:db8::53]:54"),
+            Ok(addr("[2001:db8::53]:54"))
+        );
+        assert_eq!(server_spec("dc01"), Ok(ServerSpec::Name("dc01".into(), 53)));
+        assert_eq!(
+            server_spec("dc01.corp.example.com:5353"),
+            Ok(ServerSpec::Name("dc01.corp.example.com".into(), 5353))
+        );
+        for bad in ["dc01:x", "dc01:0", "192.0.2.300", "dc 01", "a::b::c"] {
+            assert!(server_spec(bad).is_err(), "{bad}");
+        }
+        assert_eq!(server_spec("192.0.2.53").unwrap().shown(), "192.0.2.53");
+        assert_eq!(server_spec("dc01:5353").unwrap().shown(), "dc01:5353");
+    }
 
     #[test]
     fn the_root_is_no_zone() {
