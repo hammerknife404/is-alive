@@ -8,7 +8,7 @@ describes. See "Updating this manual" at the end.
 
 A field guide to **is-alive**, the portable network tester for site visits: what every tab does, what every control means, worked examples with real numbers, and what to do when something doesn't look right.
 
-This manual describes **is-alive 0.44.2**, and is built into the app: **Help** at the bottom right, then **Manual**, or **F1** for the chapter about the tab you're on. It works with no network. The [wiki](https://github.com/hammerknife404/is-alive/wiki) has a shorter page per tab, and the [follow-along guide](../../FOLLOW-ALONG.md) is a 20-minute walk-through for people new to networking.
+This manual describes **is-alive 0.44.3**, and is built into the app: **Help** at the bottom right, then **Manual**, or **F1** for the chapter about the tab you're on. It works with no network. The [wiki](https://github.com/hammerknife404/is-alive/wiki) has a shorter page per tab, and the [follow-along guide](../../FOLLOW-ALONG.md) is a 20-minute walk-through for people new to networking.
 
 ## Contents
 
@@ -739,7 +739,8 @@ How to read it: the gateway and a switch (both Ubiquiti, with SSH open: infrastr
 | **System** | What this computer's apps see, including the hosts file and DNS suffixes |
 | **Cloudflare 1.1.1.1**, **Google 8.8.8.8**, **Quad9 9.9.9.9** | What the public internet sees |
 | **Authoritative** | The domain's own nameserver: what's published, before any caching. Its zone and servers are found through this computer's own DNS server, so an internal name (an AD zone) isn't sent to a public resolver and finds its own internal servers. A name no zone holds says so instead of showing a root server's answer |
-| **Compare all** | All of the above side by side, with a warning wherever answers differ |
+| **Server** | A DNS server you name, asked directly, as `nslookup name server` does: a domain controller, the firewall, the ISP's server. A box opens beside **Resolver** for it: an address (`192.0.2.53`), an address and port (`192.0.2.53:5353`, `[2001:db8::53]:53`), or a name (`dc01`, looked up through this computer's own DNS first). Enter in the box starts the lookup. The status row and the results name it (*Server dc01 (192.0.2.53)*) |
+| **Compare all** | All of the above side by side, with a warning wherever answers differ. The box beside **Resolver** stays open: type a server there to compare it too, or leave it empty to compare only the others |
 
 The line under the toolbar reminds you what the chosen resolver means. The status row names what ran (*example.com · MX via Cloudflare 1.1.1.1*), then how many records came back and how long it took; after an error, the error above it says what went wrong instead.
 
